@@ -11,6 +11,8 @@ O que já funciona:
 - verificar Ubuntu, Docker, Strix e Ollama, e iniciar os que estiverem parados;
 - ligar o Strix, no Ubuntu, ao Ollama do Windows sem abrir portas na rede;
 - criar, acompanhar, parar e retomar avaliações de sites e de pastas de código, com histórico;
+- ler falhas e relatórios, e exportar em Markdown, CSV, JSON e SARIF;
+- baixar, testar e remover modelos do Ollama;
 - mostrar os dados deste computador.
 
 ## Desenvolvimento

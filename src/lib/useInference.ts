@@ -41,7 +41,12 @@ export function useInference() {
   const setSettings = useCallback((settings: Settings) => setState((current) => ({ ...current, settings })), []);
   const selectModel = useCallback(async (name: string) => setSettings(await api.selectModel(name)), [setSettings]);
 
-  return { ...state, addressError, check: run, selectModel, setSettings };
+  const removeModel = useCallback(async (name: string) => {
+    setSettings(await api.removeModel(name));
+    await run();
+  }, [run, setSettings]);
+
+  return { ...state, addressError, check: run, selectModel, removeModel, setSettings };
 }
 
 export type Inference = ReturnType<typeof useInference>;

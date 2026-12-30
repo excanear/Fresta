@@ -11,7 +11,7 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use strix_desktop_core::error::{AppError, ErrorCode, Result};
 use strix_desktop_core::evaluation::{self, Facts, Mode, Request, State, TargetKind};
@@ -32,7 +32,7 @@ const KEEP_TOKENS: u64 = 2_000;
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
-struct Raw {
+pub(crate) struct Raw {
     about: Option<About>,
     supervised: bool,
     strix_status: String,
@@ -103,7 +103,7 @@ pub struct Evaluation {
 
 impl Raw {
     /// `None` for a directory this version cannot understand.
-    fn read(self) -> Option<Evaluation> {
+    pub(crate) fn read(self) -> Option<Evaluation> {
         let facts = Facts {
             supervised: self.supervised,
             strix_status: &self.strix_status,
@@ -450,7 +450,8 @@ struct Listing {
     evaluations: Vec<Raw>,
 }
 
-async fn read(distribution: &str, arguments: &[&str]) -> Result<Vec<Evaluation>> {
+/// Runs the script in one of its reading modes.
+pub(crate) async fn ask<T: DeserializeOwned>(distribution: &str, arguments: &[&str]) -> Result<T> {
     let unreadable = || {
         AppError::new(
             ErrorCode::Storage,
@@ -462,7 +463,11 @@ async fn read(distribution: &str, arguments: &[&str]) -> Result<Vec<Evaluation>>
     let finished = wsl::run(distribution, "python3", &arguments, READ_LIMIT)
         .await
         .map_err(|_| unreadable())?;
-    let listing: Listing = serde_json::from_str(&finished.stdout).map_err(|_| unreadable())?;
+    serde_json::from_str(&finished.stdout).map_err(|_| unreadable())
+}
+
+async fn read(distribution: &str, arguments: &[&str]) -> Result<Vec<Evaluation>> {
+    let listing: Listing = ask(distribution, arguments).await?;
     Ok(listing
         .evaluations
         .into_iter()
@@ -480,12 +485,14 @@ pub async fn show(distribution: &str, id: &str) -> Result<Evaluation> {
     read(distribution, &["show", id])
         .await?
         .pop()
-        .ok_or_else(|| {
-            AppError::new(
-                ErrorCode::UnknownEvaluation,
-                "Esta avaliação não existe mais.",
-            )
-        })
+        .ok_or_else(unknown)
+}
+
+pub(crate) fn unknown() -> AppError {
+    AppError::new(
+        ErrorCode::UnknownEvaluation,
+        "Esta avaliação não existe mais.",
+    )
 }
 
 /// Grows with time, so names sort by age.

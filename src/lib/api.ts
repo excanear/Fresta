@@ -97,6 +97,60 @@ export interface Live {
   evaluation: Evaluation | null;
 }
 
+export interface Finding {
+  id: string;
+  title: string;
+  severity: string;
+  description: string;
+  impact: string;
+  target: string;
+  technicalAnalysis: string;
+  pocDescription: string;
+  pocScriptCode: string;
+  remediationSteps: string;
+  evidence: string;
+  assumptions: string;
+  counterevidence: string;
+  confidence: string;
+  severityChangeConditions: string;
+  fixEffort: string;
+  fixVerification: string;
+  cvss: string;
+  endpoint: string;
+  method: string;
+  cwe: string;
+  cve: string;
+  timestamp: string;
+  package: string;
+  fixedVersion: string;
+  locations: { file: string; line: number | null; snippet: string; before: string; after: string }[];
+}
+
+export interface Report {
+  evaluation: Evaluation;
+  sections: { executiveSummary: string; methodology: string; technicalAnalysis: string; recommendations: string };
+  findings: Finding[];
+  coverage: { surface: string; risk: string; outcome: string; evidence: string }[];
+}
+
+export type ExportFormat = "markdown" | "csv" | "sarif" | "json";
+
+export interface Download {
+  name: string;
+  state: "running" | "done" | "cancelled" | "failed";
+  doneBytes: number;
+  totalBytes: number;
+  error: AppError | null;
+}
+
+export interface Trial {
+  contextTokens: number;
+  usedTool: boolean;
+  readPerSecond: number | null;
+  writePerSecond: number | null;
+  gpuShare: number | null;
+}
+
 export interface AppError {
   code: string;
   message: string;
@@ -133,4 +187,11 @@ export const api = {
   listEvaluations: () => invoke<Evaluation[]>("list_evaluations"),
   showEvaluation: (id: string) => invoke<Evaluation>("show_evaluation", { id }),
   answerClose: (close: boolean) => invoke<void>("answer_close", { close }),
+  loadReport: (id: string) => invoke<Report>("load_report", { id }),
+  exportReport: (id: string, format: ExportFormat) => invoke<string | null>("export_report", { id, format }),
+  startDownload: (name: string) => invoke<void>("start_download", { name }),
+  cancelDownload: () => invoke<void>("cancel_download"),
+  currentDownload: () => invoke<Download | null>("current_download"),
+  tryModel: (name: string) => invoke<Trial>("try_model", { name }),
+  removeModel: (name: string) => invoke<Settings>("remove_model", { name }),
 };

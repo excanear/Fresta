@@ -1,8 +1,9 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { Button, ErrorNote, Facts, Page, StateMark } from "../components/ui";
 import { type AppError, type Evaluation, type Live, type Mode, type TargetKind, api, toAppError } from "../lib/api";
-import { bySeverity, modeText, phaseText, resultText, severityText, showDate, showTime, stateText, toolText } from "../lib/evaluation";
+import { modeText, phaseText, resultText, showDate, showTime, stateText, toolText } from "../lib/evaluation";
 import type { Evaluations } from "../lib/useEvaluations";
+import { type FindingRef, FindingList } from "./Findings";
 
 export type View = { name: "list" } | { name: "new" } | { name: "detail"; id: string };
 
@@ -12,12 +13,14 @@ interface Props {
   view: View;
   setView: (view: View) => void;
   openDashboard: () => void;
+  openFinding: (finding: FindingRef) => void;
+  openReport: (id: string) => void;
 }
 
 export function EvaluationsPage(props: Props) {
   const { view, evaluations, setView } = props;
   if (view.name === "new") return <NewEvaluation {...props} />;
-  if (view.name === "detail") return <Detail key={view.id} id={view.id} evaluations={evaluations} back={() => setView({ name: "list" })} />;
+  if (view.name === "detail") return <Detail key={view.id} id={view.id} evaluations={evaluations} back={() => setView({ name: "list" })} openFinding={props.openFinding} openReport={props.openReport} />;
   return <History {...props} />;
 }
 
@@ -164,7 +167,7 @@ function NewEvaluation({ evaluations, ready, setView, openDashboard }: Props) {
   );
 }
 
-function Detail({ id, evaluations, back }: { id: string; evaluations: Evaluations; back: () => void }) {
+function Detail({ id, evaluations, back, openFinding, openReport }: { id: string; evaluations: Evaluations; back: () => void } & Pick<Props, "openFinding" | "openReport">) {
   const live = evaluations.live?.id === id ? evaluations.live : null;
   const busy = evaluations.live !== null;
   const [saved, setSaved] = useState<Evaluation | null>(null);
@@ -219,6 +222,7 @@ function Detail({ id, evaluations, back }: { id: string; evaluations: Evaluation
         <div className="flex gap-3">
           {live && <Button disabled={live.phase === "stopping"} onClick={() => void api.stopEvaluation()}>Parar</Button>}
           {!live && !settling && item.canResume && <Button primary disabled={busy || resuming} onClick={() => void resume()}>Retomar</Button>}
+          {!live && !settling && <Button onClick={() => openReport(id)}>Ver relatório</Button>}
           <Button onClick={back}>Voltar</Button>
         </div>
       </div>
@@ -231,16 +235,7 @@ function Detail({ id, evaluations, back }: { id: string; evaluations: Evaluation
       <section>
         <h2>Falhas</h2>
         <p className="mt-2 max-w-[65ch]">{resultText(item)}</p>
-        {item.findings.length > 0 && (
-          <ul className="mt-3 divide-y divide-line">
-            {bySeverity(item.findings).map((finding) => (
-              <li key={finding.id} className="flex gap-6 py-3">
-                <span className="w-32 shrink-0 text-mist">{severityText(finding.severity)}</span>
-                <span className="min-w-0 break-words">{finding.title}</span>
-              </li>
-            ))}
-          </ul>
-        )}
+        <FindingList items={item.findings.map((finding) => ({ ...finding, evaluation: id }))} open={openFinding} />
       </section>
       <Activity item={item} running={running} />
       <section>

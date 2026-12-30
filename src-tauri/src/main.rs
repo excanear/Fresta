@@ -56,6 +56,13 @@ fn main() {
             commands::list_evaluations,
             commands::show_evaluation,
             commands::answer_close,
+            commands::load_report,
+            commands::export_report,
+            commands::start_download,
+            commands::cancel_download,
+            commands::current_download,
+            commands::try_model,
+            commands::remove_model,
         ])
         // Closing would stop a running evaluation, so the interface asks first.
         .on_window_event(|window, event| {

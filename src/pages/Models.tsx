@@ -1,13 +1,14 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { Button, ErrorNote, Page } from "../components/ui";
-import { type AppError, type Assessment, toAppError } from "../lib/api";
-import { contextSize, gigabytes, parameterCount } from "../lib/format";
+import { ModelList } from "./ModelList";
+import { ModelDownload } from "./ModelDownload";
+import type { Downloads } from "../lib/useDownload";
 import type { Environment } from "../lib/useEnvironment";
 
 const thisComputer = "http://127.0.0.1:11434";
 
-export function Models({ environment }: { environment: Environment }) {
-  const { settings, inventory, error, addressError, checking, selectModel } = environment.inference;
+export function Models({ environment, downloads, evaluating }: { environment: Environment; downloads: Downloads; evaluating: boolean }) {
+  const { settings, inventory, error, addressError, checking, selectModel, removeModel } = environment.inference;
   return (
     <Page title="Modelos de IA" intro="A IA roda no Ollama, neste computador ou em outra máquina sua. O aplicativo não usa provedores externos.">
       <section>
@@ -20,7 +21,8 @@ export function Models({ environment }: { environment: Environment }) {
           {!checking && !error && inventory && <p>Conectado ao Ollama {inventory.version}.</p>}
         </div>
       </section>
-      {inventory && !checking && !error && <ModelList models={inventory.models} chosen={settings?.model ?? null} select={selectModel} />}
+      {inventory && !checking && !error && <ModelList models={inventory.models} chosen={settings?.model ?? null} evaluating={evaluating} select={selectModel} remove={removeModel} />}
+      {settings && inventory && !error && <ModelDownload downloads={downloads} installed={inventory.models.map(({ model }) => model.name)} here={settings.isThisComputer} />}
     </Page>
   );
 }
@@ -51,43 +53,5 @@ function MachineForm({ endpoint, local, busy, submit }: { endpoint: string; loca
         <Button type="submit" primary className="mt-4" disabled={busy}>Salvar e verificar</Button>
       </fieldset>
     </form>
-  );
-}
-
-function ModelList({ models, chosen, select }: { models: Assessment[]; chosen: string | null; select: (name: string) => Promise<void> }) {
-  const [pending, setPending] = useState<string | null>(null);
-  const [error, setError] = useState<AppError | null>(null);
-  useEffect(() => setError(null), [models]);
-  const choose = async (name: string) => {
-    setPending(name);
-    setError(null);
-    try {
-      await select(name);
-    } catch (reason) {
-      setError(toAppError(reason));
-    } finally {
-      setPending(null);
-    }
-  };
-  return (
-    <section>
-      <h2>Modelos instalados</h2>
-      {models.length === 0 && <p className="mt-3 max-w-[65ch] text-mist">Este Ollama não tem modelos. O Strix precisa de um modelo que use ferramentas e aceite pelo menos 96 mil tokens de contexto.</p>}
-      {error && <div className="mt-4"><ErrorNote error={error} /></div>}
-      <ul className="mt-3 divide-y divide-line">
-        {models.map(({ model, usable, blockers, warnings }) => (
-          <li key={model.name} className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 py-5">
-            <div className="min-w-0 flex-1 basis-80">
-              <h3 className="break-words font-semibold">{model.name}</h3>
-              <p className="mt-1 text-mist">Contexto: {contextSize(model.contextTokens)}. Parâmetros: {parameterCount(model.parameters)}. Tamanho: {gigabytes(model.sizeBytes)}.</p>
-              {(usable ? warnings : blockers).map((text) => <p key={text} className="mt-2 max-w-[65ch]">{text}</p>)}
-            </div>
-            {!usable ? <p className="font-medium text-amber">Não serve para o Strix</p>
-              : model.name === chosen ? <p className="font-medium text-sage">Em uso</p>
-              : <Button disabled={pending !== null} onClick={() => void choose(model.name)}>{pending === model.name ? "Conferindo…" : "Usar este modelo"}</Button>}
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }

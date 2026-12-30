@@ -22,6 +22,13 @@ const COMMANDS: &[&str] = &[
     "list_evaluations",
     "show_evaluation",
     "answer_close",
+    "load_report",
+    "export_report",
+    "start_download",
+    "cancel_download",
+    "current_download",
+    "try_model",
+    "remove_model",
 ];
 
 fn main() {

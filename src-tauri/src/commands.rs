@@ -10,14 +10,17 @@ use strix_desktop_core::check::{Action, Check};
 use strix_desktop_core::endpoint::Endpoint;
 use strix_desktop_core::error::{AppError, ErrorCode, Result};
 use strix_desktop_core::evaluation::Request;
+use strix_desktop_core::model::check_library_name;
 use strix_desktop_core::settings::{Settings, SettingsStore};
 use strix_desktop_platform::computer::{Computer, inspect_computer};
 use strix_desktop_platform::installed::{self, Distribution};
+use strix_desktop_services::download::{Download, Downloader};
 use strix_desktop_services::evaluations::{self, Evaluation, Live, Runner, Setup, Work};
-use strix_desktop_services::ollama::{self, Inventory, Ollama};
+use strix_desktop_services::ollama::{self, Inventory, Ollama, Trial};
+use strix_desktop_services::report::{self, Format, Report};
 use strix_desktop_services::strix::VersionCache;
 use strix_desktop_services::{bridge, docker, wsl};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::Mutex;
 
@@ -31,6 +34,9 @@ pub struct AppState {
     starting_docker: Mutex<()>,
     starting_ollama: Mutex<()>,
     evaluations: Runner,
+    downloads: Downloader,
+    /// A trial loads a whole model, so only one runs at a time.
+    trying: Mutex<()>,
     /// The person tried to close the window during an evaluation.
     closing: Arc<AtomicBool>,
 }
@@ -44,6 +50,8 @@ impl AppState {
             starting_docker: Mutex::default(),
             starting_ollama: Mutex::default(),
             evaluations: Runner::default(),
+            downloads: Downloader::default(),
+            trying: Mutex::default(),
             closing: Arc::default(),
         }
     }
@@ -421,4 +429,117 @@ pub async fn answer_close(close: bool, app: AppHandle, state: State<'_, AppState
     }
     app.exit(0);
     Ok(())
+}
+
+#[tauri::command]
+pub async fn load_report(id: String, state: State<'_, AppState>) -> Result<Report> {
+    report::load(&state.storage().await?, &id).await
+}
+
+/// Only writes where the person chose in the Windows save dialog.
+/// Resolves to the path, or `None` when they gave up.
+#[tauri::command]
+pub async fn export_report(
+    id: String,
+    format: Format,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Option<String>> {
+    let storage = state.storage().await?;
+    let content = report::export(&storage, &id, format).await?;
+    let target = evaluations::show(&storage, &id).await?.about.target;
+    let (kind, extension) = format.file_type();
+    let (answer, chosen) = tokio::sync::oneshot::channel();
+    let mut dialog = app.dialog().file();
+    // Windows ransomware protection blocks new programs in Documents and
+    // Desktop, with a misleading "file not found". Downloads is left open.
+    if let Ok(downloads) = app.path().download_dir() {
+        dialog = dialog.set_directory(downloads);
+    }
+    dialog
+        .set_file_name(report::file_name(&target, extension))
+        .add_filter(kind, &[extension])
+        .save_file(|path| {
+            let _ = answer.send(path);
+        });
+    let Some(path) = chosen
+        .await
+        .ok()
+        .flatten()
+        .and_then(|path| path.into_path().ok())
+    else {
+        return Ok(None);
+    };
+    std::fs::write(&path, content).map_err(|_| {
+        AppError::new(
+            ErrorCode::ExportFailed,
+            "O Windows não deixou salvar neste local.",
+        )
+        .hint("Escolha outra pasta e confira se o arquivo não está aberto.")
+    })?;
+    Ok(Some(path.display().to_string()))
+}
+
+#[tauri::command]
+pub async fn start_download(name: String, state: State<'_, AppState>) -> Result<()> {
+    let name = check_library_name(&name)?;
+    let ollama = Ollama::connect(state.settings().await?.endpoint).await?;
+    state.downloads.start(ollama, name)
+}
+
+#[tauri::command]
+pub fn cancel_download(state: State<'_, AppState>) {
+    state.downloads.cancel();
+}
+
+/// Cheap: answers from memory.
+#[tauri::command]
+pub fn current_download(state: State<'_, AppState>) -> Option<Download> {
+    state.downloads.current()
+}
+
+impl AppState {
+    /// Models cannot be loaded or removed under a running evaluation.
+    fn require_idle(&self) -> Result<()> {
+        if self.evaluations.current().is_some() {
+            return Err(AppError::new(
+                ErrorCode::Busy,
+                "Não é possível fazer isso durante uma avaliação.",
+            )
+            .hint("Espere ela terminar ou pare-a antes."));
+        }
+        Ok(())
+    }
+}
+
+/// Opens the model exactly as an evaluation would and asks for one tool call.
+#[tauri::command]
+pub async fn try_model(name: String, state: State<'_, AppState>) -> Result<Trial> {
+    state.require_idle()?;
+    let _turn = state
+        .trying
+        .try_lock()
+        .map_err(|_| AppError::new(ErrorCode::Busy, "Já existe um teste em andamento."))?;
+    let ollama = Ollama::connect(state.settings().await?.endpoint).await?;
+    let model = ollama.require_usable(&name).await?;
+    let context = ollama.load(&model).await?;
+    ollama.try_out(&model.model.name, context).await
+}
+
+#[tauri::command]
+pub async fn remove_model(name: String, state: State<'_, AppState>) -> Result<SettingsView> {
+    state.require_idle()?;
+    let endpoint = state.settings().await?.endpoint;
+    Ollama::connect(endpoint.clone())
+        .await?
+        .remove(&name)
+        .await?;
+    state
+        .change(|settings| {
+            if settings.endpoint == endpoint && settings.model.as_ref() == Some(&name) {
+                settings.model = None;
+            }
+            Ok(())
+        })
+        .await
 }

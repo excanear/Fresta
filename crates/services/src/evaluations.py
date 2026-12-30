@@ -1,10 +1,10 @@
-# Runs inside the distribution. Modes: run (supervises one evaluation), list, show.
+# Runs inside the distribution. Modes: run (supervises one evaluation), list, show, report, file.
 # Text from the application arrives on standard input, never as shell code.
 import fcntl, json, os, re, shutil, signal, socket, sqlite3, subprocess, sys, threading, time
 from datetime import datetime, timezone
 from http.client import HTTPConnection
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 ROOT = Path.home() / ".local/share/strix-desktop"
 ALL = ROOT / "evaluations"
@@ -124,6 +124,61 @@ def describe(base, alive, detailed):
         if result and view["strixStatus"] != "completed":
             view["technical"] = str(result.get("problem") or technical(base))
     return view
+
+
+TEXTS = ("title", "severity", "description", "impact", "target", "technical_analysis", "poc_description",
+         "poc_script_code", "remediation_steps", "evidence", "assumptions", "counterevidence", "confidence",
+         "severity_change_conditions", "fix_effort", "fix_verification", "cvss", "endpoint", "method", "cwe", "cve", "timestamp")
+FILES = {"csv": "vulnerabilities.csv", "sarif": "findings.sarif", "json": "vulnerabilities.json"}
+
+
+def text(source, name):
+    value = source.get(name)
+    return "" if value is None else str(value).strip()
+
+
+def outside(name, value, base):
+    """Strix calls this computer by a name that only exists inside its container.
+    Evidence keeps it, because that is what was really observed."""
+    if name not in ("target", "endpoint", "poc_description", "poc_script_code"):
+        return value
+    host = urlsplit(str(read(base / "evaluation.json").get("target", ""))).hostname
+    return value.replace("host.docker.internal", host) if host in ("localhost", "127.0.0.1") else value
+
+
+def number(value):
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def report(base, alive):
+    """The full result. Models write these fields, so every type is forced."""
+    run = run_directory(base)
+    results = (read(run / "run.json").get("scan_results") or {}) if run else {}
+    coverage = read(run / "coverage.json") if run else {}
+    try:
+        found = json.loads((run / "vulnerabilities.json").read_text("utf-8")) if run else []
+    except (OSError, ValueError):
+        found = []
+    findings = []
+    for item in found:
+        if not isinstance(item, dict):
+            continue
+        dependency = item.get("dependency_metadata")
+        dependency = dependency if isinstance(dependency, dict) else {}
+        findings.append({
+            "id": text(item, "id"), **{name: outside(name, text(item, name), base) for name in TEXTS},
+            "package": " ".join(filter(None, (text(dependency, "package_name"), text(dependency, "installed_version")))),
+            "fixed_version": text(dependency, "fixed_version"),
+            "locations": [{"file": text(place, "file"), "line": number(place.get("start_line")),
+                           "snippet": text(place, "snippet"), "before": text(place, "fix_before"), "after": text(place, "fix_after")}
+                          for place in item.get("code_locations") or [] if isinstance(place, dict)]})
+    return {
+        "evaluation": describe(base, alive, False),
+        "sections": {name: text(results, name) for name in ("executive_summary", "methodology", "technical_analysis", "recommendations")},
+        "findings": findings,
+        "coverage": [{"surface": text(entry, "surface"), "risk": text(entry, "risk_area"), "outcome": text(entry, "outcome"),
+                      "evidence": text(entry, "evidence")} for entry in coverage.get("entries") or [] if isinstance(entry, dict)],
+    }
 
 
 def say(**value):
@@ -247,6 +302,7 @@ def run():
             arguments = ["--resume", previous.name]
         else:
             target = about["target"]
+            language = " Write every finding and the final report in Brazilian Portuguese. Keep code, payloads and evidence unchanged."
             scope = "Authorized scope: only " + target + ". Do not test, scan or contact any other host."
             if about["kind"] == "folder":
                 say(phase="copying")
@@ -254,7 +310,7 @@ def run():
                 scope = "Authorized scope: only the source code provided. Do not test, scan or contact third-party hosts."
             notes = about.get("notes")
             arguments = ["--target", target, "--scan-mode", about["mode"],
-                         "--instruction", scope + ("\n\n" + notes if notes else "")]
+                         "--instruction", scope + language + ("\n\n" + notes if notes else "")]
         if stop.is_set():
             raise Stopped
         remove_containers(identifier)
@@ -299,7 +355,15 @@ def main():
         run()
         return
     alive = supervised()
-    if mode == "show":
+    if mode in ("report", "file"):
+        base = ALL / sys.argv[2]
+        run_path = run_directory(base)
+        if mode == "report":
+            say(report=report(base, alive) if (base / "evaluation.json").is_file() else None)
+        else:
+            path = run_path / FILES[sys.argv[3]] if run_path else None
+            say(content=path.read_text("utf-8") if path and path.is_file() else None)
+    elif mode == "show":
         base = ALL / sys.argv[2]
         say(evaluations=[describe(base, alive, True)] if (base / "evaluation.json").is_file() else [])
     else:

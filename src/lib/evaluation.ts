@@ -43,6 +43,22 @@ export function resultText({ state, findings }: Pick<Evaluation, "state" | "find
   return "Nenhuma falha registrada antes do fim. O alvo não foi avaliado por completo.";
 }
 
+const outcomes: Record<string, string> = {
+  reported: "Falha registrada",
+  no_issue_found: "Testado, nada encontrado",
+  ruled_out: "Suspeita descartada",
+  not_applicable: "Não se aplica",
+  needs_follow_up: "Precisa de mais investigação",
+};
+
+export const outcomeText = (outcome: string) => outcomes[outcome] ?? outcome;
+
+const efforts: Record<string, string> = { low: "Baixo", medium: "Médio", high: "Alto" };
+const confidences: Record<string, string> = { low: "Baixa", medium: "Média", high: "Alta" };
+
+export const effortText = (level: string) => efforts[level.toLowerCase()] ?? level;
+export const confidenceText = (level: string) => confidences[level.toLowerCase()] ?? level;
+
 const tools: Record<string, string> = {
   exec_command: "Executou um comando",
   write_stdin: "Interagiu com um comando",

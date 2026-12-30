@@ -27,6 +27,13 @@
     "allow-current-evaluation",
     "allow-list-evaluations",
     "allow-show-evaluation",
-    "allow-answer-close"
+    "allow-answer-close",
+    "allow-load-report",
+    "allow-export-report",
+    "allow-start-download",
+    "allow-cancel-download",
+    "allow-current-download",
+    "allow-try-model",
+    "allow-remove-model"
   ]
 }
