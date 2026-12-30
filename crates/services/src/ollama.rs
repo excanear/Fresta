@@ -9,12 +9,16 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value, json};
 use strix_desktop_core::endpoint::{Endpoint, check_address};
 use strix_desktop_core::error::{AppError, ErrorCode, Result};
-use strix_desktop_core::model::{Assessment, ModelFacts, assess};
+use strix_desktop_core::model::{Assessment, MIN_CONTEXT_TOKENS, ModelFacts, assess};
 use strix_desktop_platform::{installed, process};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const START_LIMIT: Duration = Duration::from_secs(60);
+/// Reading a large model from a slow disk takes minutes.
+const LOAD_LIMIT: Duration = Duration::from_secs(15 * 60);
+/// More context means longer work between summaries, but also more memory.
+const PREFERRED_CONTEXT: u64 = 131_072;
 const MAX_RESPONSE_BYTES: usize = 32 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize)]
@@ -49,6 +53,18 @@ struct Tag {
     size: u64,
     #[serde(default)]
     remote_host: String,
+}
+
+#[derive(Deserialize)]
+struct Running {
+    #[serde(default)]
+    models: Vec<Loaded>,
+}
+
+#[derive(Deserialize)]
+struct Loaded {
+    name: String,
+    context_length: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -165,6 +181,48 @@ impl Ollama {
             )
             .hint(assessment.blockers.join(" ")))
         }
+    }
+
+    /// Loads the model with room for Strix and returns the context Ollama
+    /// actually gave it, which can be less than what was asked.
+    pub async fn load(&self, model: &Assessment) -> Result<u64> {
+        let name = &model.model.name;
+        let most = model.model.context_tokens.unwrap_or(MIN_CONTEXT_TOKENS);
+        for context in [PREFERRED_CONTEXT.min(most), MIN_CONTEXT_TOKENS] {
+            let request = self
+                .client
+                .post(self.endpoint.api("/api/generate"))
+                .timeout(LOAD_LIMIT)
+                .json(&json!({
+                    "model": name, "stream": false, "keep_alive": "30m",
+                    "options": { "num_ctx": context }
+                }));
+            let response = request.send().await.map_err(|e| self.transport(&e))?;
+            if response.status() == StatusCode::NOT_FOUND {
+                return Err(model_not_found());
+            }
+            if !response.status().is_success() {
+                continue;
+            }
+            self.read_limited(response).await?;
+            let running: Running = self.get("/api/ps").await?;
+            let given = running
+                .models
+                .iter()
+                .find(|loaded| loaded.name == *name)
+                .and_then(|loaded| loaded.context_length);
+            if let Some(given) = given.filter(|given| *given >= MIN_CONTEXT_TOKENS) {
+                return Ok(given.min(context));
+            }
+        }
+        Err(AppError::new(
+            ErrorCode::ModelLoadFailed,
+            format!(
+                "O Ollama não conseguiu abrir o modelo com {} mil tokens de contexto.",
+                MIN_CONTEXT_TOKENS / 1024
+            ),
+        )
+        .hint("Provavelmente falta memória. Feche outros programas, escolha um modelo menor ou use outra máquina."))
     }
 
     async fn describe(&self, tag: &Tag) -> Result<Assessment> {
@@ -414,6 +472,41 @@ mod tests {
         ] {
             assert_eq!(client.require_usable(name).await.unwrap_err().code, code);
         }
+    }
+
+    #[tokio::test]
+    async fn a_model_counts_as_loaded_only_with_the_context_it_really_got() {
+        fn small(path: &str, body: &str) -> (u16, String) {
+            match path {
+                "/api/generate" => (200, "{}".into()),
+                "/api/ps" => (
+                    200,
+                    json!({"models": [{"name": "grande:32b", "context_length": 32768}]})
+                        .to_string(),
+                ),
+                _ => ollama(path, body),
+            }
+        }
+        /// Too little memory for the larger context.
+        fn tight(path: &str, body: &str) -> (u16, String) {
+            match path {
+                "/api/generate" if body.contains("131072") => (500, "{}".into()),
+                "/api/ps" => (
+                    200,
+                    json!({"models": [{"name": "grande:32b", "context_length": 98304}]})
+                        .to_string(),
+                ),
+                _ => small(path, body),
+            }
+        }
+        let client = Ollama::connect(serve(small).await).await.unwrap();
+        let model = client.require_usable("grande:32b").await.unwrap();
+        assert_eq!(
+            client.load(&model).await.unwrap_err().code,
+            ErrorCode::ModelLoadFailed
+        );
+        let client = Ollama::connect(serve(tight).await).await.unwrap();
+        assert_eq!(client.load(&model).await.unwrap(), 98_304);
     }
 
     #[tokio::test]

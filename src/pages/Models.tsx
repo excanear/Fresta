@@ -72,7 +72,7 @@ function ModelList({ models, chosen, select }: { models: Assessment[]; chosen: s
   return (
     <section>
       <h2>Modelos instalados</h2>
-      {models.length === 0 && <p className="mt-3 max-w-[65ch] text-mist">Este Ollama não tem modelos. O Strix precisa de um modelo que use ferramentas e aceite pelo menos 64 mil tokens de contexto.</p>}
+      {models.length === 0 && <p className="mt-3 max-w-[65ch] text-mist">Este Ollama não tem modelos. O Strix precisa de um modelo que use ferramentas e aceite pelo menos 96 mil tokens de contexto.</p>}
       {error && <div className="mt-4"><ErrorNote error={error} /></div>}
       <ul className="mt-3 divide-y divide-line">
         {models.map(({ model, usable, blockers, warnings }) => (

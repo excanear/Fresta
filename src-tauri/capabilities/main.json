@@ -19,6 +19,14 @@
     "allow-check-strix",
     "allow-check-ai-path",
     "allow-start-docker",
-    "allow-start-ollama"
+    "allow-start-ollama",
+    "allow-choose-folder",
+    "allow-start-evaluation",
+    "allow-resume-evaluation",
+    "allow-stop-evaluation",
+    "allow-current-evaluation",
+    "allow-list-evaluations",
+    "allow-show-evaluation",
+    "allow-answer-close"
   ]
 }

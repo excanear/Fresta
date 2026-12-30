@@ -14,6 +14,14 @@ const COMMANDS: &[&str] = &[
     "check_ai_path",
     "start_docker",
     "start_ollama",
+    "choose_folder",
+    "start_evaluation",
+    "resume_evaluation",
+    "stop_evaluation",
+    "current_evaluation",
+    "list_evaluations",
+    "show_evaluation",
+    "answer_close",
 ];
 
 fn main() {

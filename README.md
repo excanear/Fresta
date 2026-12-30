@@ -2,7 +2,7 @@
 
 Aplicativo para Windows que instala, configura e opera o agente de pentest [Strix](https://github.com/usestrix/strix) por uma interface gráfica. É uma camada sobre a instalação oficial, sem alterar o núcleo do Strix.
 
-**Estado:** prepara o ambiente. Ainda não inicia avaliações nem instala dependências.
+**Estado:** prepara o ambiente e roda avaliações. Ainda não instala dependências, e nenhuma avaliação foi feita com uma IA real.
 
 O que já funciona:
 
@@ -10,6 +10,7 @@ O que já funciona:
 - listar os modelos instalados e bloquear os que não conseguem executar o Strix;
 - verificar Ubuntu, Docker, Strix e Ollama, e iniciar os que estiverem parados;
 - ligar o Strix, no Ubuntu, ao Ollama do Windows sem abrir portas na rede;
+- criar, acompanhar, parar e retomar avaliações de sites e de pastas de código, com histórico;
 - mostrar os dados deste computador.
 
 ## Desenvolvimento

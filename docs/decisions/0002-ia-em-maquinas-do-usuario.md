@@ -9,7 +9,7 @@ Data: 2026-12-30.
 - Nomes são resolvidos uma vez, todos os IPs são conferidos e a conexão usa exatamente esses IPs. Redirecionamentos e proxies ficam desligados.
 - Modelos com `remote_host` são bloqueados: o Ollama os lista como locais, mas processa na nuvem.
 
-**Modelo mínimo:** 65.536 tokens de contexto e suporte a ferramentas. A primeira chamada do Strix 1.8.1 tem 54.008 tokens, e o Ollama corta o excesso sem devolver erro. O qwen2.5:3b (32.768) não serve.
+**Modelo mínimo:** 98.304 tokens de contexto e suporte a ferramentas. A primeira chamada do Strix 1.8.1 tem 54.008 tokens, e o resto precisa caber o trabalho. O primeiro limite, 65.536, deixava menos de 12 mil. O qwen2.5:3b (32.768) não serve. Veja a decisão 4.
 
 **Limites conhecidos**
 - O aplicativo confere a máquina configurada. Não há como provar que ela própria não repassa pedidos a terceiros.

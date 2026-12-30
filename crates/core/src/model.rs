@@ -2,9 +2,9 @@
 
 use serde::Serialize;
 
-/// Strix 1.8.1 opens with a request of about 54,000 tokens (measured), and
-/// Ollama silently cuts whatever does not fit.
-pub const MIN_CONTEXT_TOKENS: u64 = 65_536;
+/// Strix 1.8.1 opens with a request of about 54,000 tokens (measured). What is
+/// left must hold the work itself, a summary of older work and the reply.
+pub const MIN_CONTEXT_TOKENS: u64 = 98_304;
 /// Strix documents frequent malformed tool calls below roughly this size.
 pub const RELIABLE_PARAMETERS: u64 = 30_000_000_000;
 

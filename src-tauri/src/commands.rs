@@ -1,18 +1,24 @@
 //! The complete surface the interface can reach. Every input is validated here.
 
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
+use strix_desktop_core::check::CheckState;
 use strix_desktop_core::check::{Action, Check};
 use strix_desktop_core::endpoint::Endpoint;
 use strix_desktop_core::error::{AppError, ErrorCode, Result};
+use strix_desktop_core::evaluation::Request;
 use strix_desktop_core::settings::{Settings, SettingsStore};
 use strix_desktop_platform::computer::{Computer, inspect_computer};
 use strix_desktop_platform::installed::{self, Distribution};
+use strix_desktop_services::evaluations::{self, Evaluation, Live, Runner, Setup, Work};
 use strix_desktop_services::ollama::{self, Inventory, Ollama};
 use strix_desktop_services::strix::VersionCache;
 use strix_desktop_services::{bridge, docker, wsl};
-use tauri::State;
+use tauri::{AppHandle, State};
+use tauri_plugin_dialog::DialogExt;
 use tokio::sync::Mutex;
 
 pub struct AppState {
@@ -24,6 +30,9 @@ pub struct AppState {
     /// One start at a time per service; a second caller waits and finds it running.
     starting_docker: Mutex<()>,
     starting_ollama: Mutex<()>,
+    evaluations: Runner,
+    /// The person tried to close the window during an evaluation.
+    closing: Arc<AtomicBool>,
 }
 
 impl AppState {
@@ -34,7 +43,15 @@ impl AppState {
             strix: VersionCache::default(),
             starting_docker: Mutex::default(),
             starting_ollama: Mutex::default(),
+            evaluations: Runner::default(),
+            closing: Arc::default(),
         }
+    }
+
+    pub fn ask_before_closing(&self) -> bool {
+        let running = self.evaluations.current().is_some();
+        self.closing.store(running, Ordering::Relaxed);
+        running
     }
 
     async fn settings(&self) -> Result<Settings> {
@@ -163,6 +180,12 @@ pub async fn list_distributions() -> Result<Vec<Distribution>> {
 
 #[tauri::command]
 pub async fn choose_distribution(name: String, state: State<'_, AppState>) -> Result<SettingsView> {
+    if state.evaluations.current().is_some() {
+        return Err(AppError::new(
+            ErrorCode::Busy,
+            "Não é possível trocar durante uma avaliação.",
+        ));
+    }
     if !distributions()?.iter().any(|item| item.name == name) {
         return Err(AppError::new(
             ErrorCode::UnknownDistribution,
@@ -261,4 +284,141 @@ pub async fn start_docker(state: State<'_, AppState>) -> Result<()> {
 pub async fn start_ollama(state: State<'_, AppState>) -> Result<()> {
     let _turn = state.starting_ollama.lock().await;
     ollama::start(&state.settings().await?.endpoint).await
+}
+
+/// Opens the Windows folder picker. The interface has no file access.
+#[tauri::command]
+pub async fn choose_folder(app: AppHandle) -> Option<String> {
+    let (answer, chosen) = tokio::sync::oneshot::channel();
+    app.dialog().file().pick_folder(|folder| {
+        let _ = answer.send(folder);
+    });
+    let folder = chosen.await.ok()??.into_path().ok()?;
+    Some(folder.display().to_string())
+}
+
+/// Checks everything an evaluation needs at the moment it starts.
+async fn prepare(
+    settings: Settings,
+    distribution: Option<String>,
+    relay: PathBuf,
+) -> Result<Setup> {
+    let not_ready = |message: &str| {
+        AppError::new(ErrorCode::NotReady, message).hint("Abra Sistema e verifique os componentes.")
+    };
+    let distribution = distribution.ok_or_else(|| not_ready("O Ubuntu não está pronto."))?;
+    let model = settings.model.ok_or_else(|| {
+        AppError::new(ErrorCode::NotReady, "Nenhum modelo de IA foi escolhido.")
+            .hint("Escolha um em Modelos de IA.")
+    })?;
+    let contents = wsl::inspect(&distribution)
+        .await
+        .map_err(|_| not_ready("O Ubuntu não iniciou."))?;
+    let strix = contents
+        .strix
+        .ok_or_else(|| not_ready("O Strix não está instalado."))?
+        .path;
+    let docker = docker::check(Some(&distribution)).await;
+    if docker.state != CheckState::Ready {
+        return Err(not_ready(&docker.detail));
+    }
+    let local_port = settings
+        .endpoint
+        .is_this_computer()
+        .then(|| settings.endpoint.port());
+    let ollama = Ollama::connect(settings.endpoint).await?;
+    let model = ollama.require_usable(&model).await?;
+    Ok(Setup {
+        distribution,
+        strix,
+        relay,
+        ollama,
+        local_port,
+        model,
+    })
+}
+
+impl AppState {
+    async fn begin(&self, work: Work) -> Result<String> {
+        let settings = self.settings().await?;
+        let ready = prepare(settings, self.distribution().await?, self.relay.clone());
+        self.evaluations.start(work, ready).await
+    }
+
+    async fn storage(&self) -> Result<String> {
+        self.distribution().await?.ok_or_else(|| {
+            AppError::new(
+                ErrorCode::NotReady,
+                "As avaliações ficam no Ubuntu, que não está pronto.",
+            )
+            .hint("Abra Sistema e verifique os componentes.")
+        })
+    }
+}
+
+#[tauri::command]
+pub async fn start_evaluation(request: Request, state: State<'_, AppState>) -> Result<String> {
+    state.begin(Work::New(request.check()?)).await
+}
+
+/// Continues with the target and authorization recorded when it was created.
+#[tauri::command]
+pub async fn resume_evaluation(id: String, state: State<'_, AppState>) -> Result<String> {
+    if !evaluations::show(&state.storage().await?, &id)
+        .await?
+        .can_resume
+    {
+        return Err(AppError::new(
+            ErrorCode::EvaluationFailed,
+            "Esta avaliação não pode ser retomada.",
+        )
+        .hint("Crie outra com o mesmo alvo."));
+    }
+    state.begin(Work::Resume(id)).await
+}
+
+#[tauri::command]
+pub fn stop_evaluation(state: State<'_, AppState>) {
+    state.evaluations.stop();
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Current {
+    live: Option<Live>,
+    wants_to_close: bool,
+}
+
+/// Cheap: answers from memory.
+#[tauri::command]
+pub fn current_evaluation(state: State<'_, AppState>) -> Current {
+    Current {
+        live: state.evaluations.current(),
+        wants_to_close: state.closing.load(Ordering::Relaxed),
+    }
+}
+
+#[tauri::command]
+pub async fn list_evaluations(state: State<'_, AppState>) -> Result<Vec<Evaluation>> {
+    evaluations::list(&state.storage().await?).await
+}
+
+#[tauri::command]
+pub async fn show_evaluation(id: String, state: State<'_, AppState>) -> Result<Evaluation> {
+    evaluations::show(&state.storage().await?, &id).await
+}
+
+/// `true` stops the evaluation, waits for it to be saved and closes.
+#[tauri::command]
+pub async fn answer_close(close: bool, app: AppHandle, state: State<'_, AppState>) -> Result<()> {
+    if !close {
+        state.closing.store(false, Ordering::Relaxed);
+        return Ok(());
+    }
+    state.evaluations.stop();
+    while state.evaluations.current().is_some() {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    }
+    app.exit(0);
+    Ok(())
 }

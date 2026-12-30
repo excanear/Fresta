@@ -17,6 +17,14 @@ pub enum ErrorCode {
     NotInstalled,
     UnknownDistribution,
     StartFailed,
+    InvalidTarget,
+    NotAuthorized,
+    Busy,
+    NotReady,
+    ModelLoadFailed,
+    EvaluationFailed,
+    UnknownEvaluation,
+    Cancelled,
 }
 
 /// An error a person can act on. Raw technical detail never goes in `message`.

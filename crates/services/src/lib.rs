@@ -2,6 +2,7 @@
 
 pub mod bridge;
 pub mod docker;
+pub mod evaluations;
 pub mod ollama;
 pub mod strix;
 pub mod wsl;

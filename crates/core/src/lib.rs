@@ -3,5 +3,6 @@
 pub mod check;
 pub mod endpoint;
 pub mod error;
+pub mod evaluation;
 pub mod model;
 pub mod settings;
