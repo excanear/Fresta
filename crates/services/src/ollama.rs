@@ -1,0 +1,360 @@
+//! Read-only Ollama client. Never downloads, loads or removes a model.
+
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use reqwest::{Client, Response, StatusCode, redirect};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::{Map, Value, json};
+use strix_desktop_core::endpoint::{Endpoint, check_address};
+use strix_desktop_core::error::{AppError, ErrorCode, Result};
+use strix_desktop_core::model::{Assessment, ModelFacts, assess};
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
+const MAX_RESPONSE_BYTES: usize = 32 * 1024 * 1024;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Inventory {
+    pub version: String,
+    pub models: Vec<Assessment>,
+}
+
+pub struct Ollama {
+    endpoint: Endpoint,
+    client: Client,
+}
+
+#[derive(Deserialize)]
+struct Version {
+    version: String,
+}
+
+#[derive(Deserialize)]
+struct Tags {
+    #[serde(default)]
+    models: Vec<Tag>,
+}
+
+#[derive(Deserialize)]
+struct Tag {
+    name: String,
+    #[serde(default)]
+    size: u64,
+    #[serde(default)]
+    remote_host: String,
+}
+
+#[derive(Deserialize)]
+struct Show {
+    #[serde(default)]
+    model_info: Map<String, Value>,
+    capabilities: Option<Vec<String>>,
+    #[serde(default)]
+    remote_host: String,
+}
+
+impl Ollama {
+    /// Resolves the name once and pins the result, so the address that was
+    /// checked is the address that gets used.
+    pub async fn connect(endpoint: Endpoint) -> Result<Self> {
+        let mut builder = Client::builder()
+            .no_proxy()
+            .redirect(redirect::Policy::none())
+            .connect_timeout(CONNECT_TIMEOUT)
+            .timeout(REQUEST_TIMEOUT);
+        if let Some(domain) = endpoint.domain() {
+            let not_found = || {
+                AppError::new(
+                    ErrorCode::AddressNotFound,
+                    format!("Nenhuma máquina chamada {domain} foi encontrada."),
+                )
+                .hint("Confira o nome ou use o IP da máquina.")
+            };
+            let lookup = tokio::net::lookup_host((domain, endpoint.port()));
+            let addresses: Vec<SocketAddr> = tokio::time::timeout(CONNECT_TIMEOUT, lookup)
+                .await
+                .map_err(|_| not_found())?
+                .map_err(|_| not_found())?
+                .collect();
+            if addresses.is_empty() {
+                return Err(not_found());
+            }
+            for address in &addresses {
+                check_address(address.ip())?;
+            }
+            builder = builder.resolve_to_addrs(domain, &addresses);
+        }
+        let client = builder.build().map_err(|_| {
+            AppError::new(
+                ErrorCode::Unreachable,
+                "Não foi possível preparar a conexão com o Ollama.",
+            )
+        })?;
+        Ok(Self { endpoint, client })
+    }
+
+    pub async fn inventory(&self) -> Result<Inventory> {
+        let version: Version = self.get("/api/version").await?;
+        let tags: Tags = self.get("/api/tags").await?;
+        let mut models = Vec::with_capacity(tags.models.len());
+        for tag in tags.models {
+            match self.describe(&tag).await {
+                Ok(assessment) => models.push(assessment),
+                // Removed between the two calls.
+                Err(error) if error.code == ErrorCode::ModelNotFound => {}
+                Err(error) => return Err(error),
+            }
+        }
+        models.sort_by(|a, b| {
+            b.usable
+                .cmp(&a.usable)
+                .then_with(|| a.model.name.cmp(&b.model.name))
+        });
+        Ok(Inventory {
+            version: version.version,
+            models,
+        })
+    }
+
+    /// Fails unless `name` is installed and can run Strix.
+    pub async fn require_usable(&self, name: &str) -> Result<Assessment> {
+        let tags: Tags = self.get("/api/tags").await?;
+        let tag = tags
+            .models
+            .into_iter()
+            .find(|tag| tag.name == name)
+            .ok_or_else(model_not_found)?;
+        let assessment = self.describe(&tag).await?;
+        if assessment.usable {
+            Ok(assessment)
+        } else {
+            Err(AppError::new(
+                ErrorCode::ModelUnsuitable,
+                "Este modelo não consegue executar o Strix.",
+            )
+            .hint(assessment.blockers.join(" ")))
+        }
+    }
+
+    async fn describe(&self, tag: &Tag) -> Result<Assessment> {
+        let request = self
+            .client
+            .post(self.endpoint.api("/api/show"))
+            .json(&json!({ "model": tag.name }));
+        let show: Show = self.send(request).await?;
+        let architecture = show
+            .model_info
+            .get("general.architecture")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let number = |key: &str| show.model_info.get(key).and_then(Value::as_u64);
+        Ok(assess(ModelFacts {
+            name: tag.name.clone(),
+            size_bytes: tag.size,
+            parameters: number("general.parameter_count"),
+            context_tokens: number(&format!("{architecture}.context_length")),
+            supports_tools: show
+                .capabilities
+                .as_ref()
+                .map(|list| list.iter().any(|item| item == "tools")),
+            runs_in_cloud: !tag.remote_host.is_empty() || !show.remote_host.is_empty(),
+        }))
+    }
+
+    async fn get<T: DeserializeOwned>(&self, path: &'static str) -> Result<T> {
+        self.send(self.client.get(self.endpoint.api(path))).await
+    }
+
+    async fn send<T: DeserializeOwned>(&self, request: reqwest::RequestBuilder) -> Result<T> {
+        let response = request.send().await.map_err(|e| self.transport(&e))?;
+        match response.status() {
+            StatusCode::OK => {}
+            StatusCode::NOT_FOUND => return Err(model_not_found()),
+            _ => return Err(unexpected()),
+        }
+        let body = self.read_limited(response).await?;
+        serde_json::from_slice(&body).map_err(|_| unexpected())
+    }
+
+    async fn read_limited(&self, mut response: Response) -> Result<Vec<u8>> {
+        let mut body = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(|e| self.transport(&e))? {
+            if body.len() + chunk.len() > MAX_RESPONSE_BYTES {
+                return Err(unexpected());
+            }
+            body.extend_from_slice(&chunk);
+        }
+        Ok(body)
+    }
+
+    fn transport(&self, error: &reqwest::Error) -> AppError {
+        let hint = if self.endpoint.is_this_computer() {
+            "Abra o Ollama neste computador e tente de novo."
+        } else {
+            "Confirme que a máquina está ligada, que o Ollama aceita conexões da rede e que o firewall dela permite este computador."
+        };
+        if error.is_timeout() {
+            AppError::new(
+                ErrorCode::Timeout,
+                "O Ollama demorou demais para responder.",
+            )
+            .hint(hint)
+        } else {
+            AppError::new(
+                ErrorCode::Unreachable,
+                format!("O Ollama não respondeu em {}.", self.endpoint),
+            )
+            .hint(hint)
+        }
+    }
+}
+
+fn unexpected() -> AppError {
+    AppError::new(
+        ErrorCode::UnexpectedResponse,
+        "A máquina respondeu, mas não como um Ollama.",
+    )
+    .hint("Confira a porta. O padrão do Ollama é 11434.")
+}
+
+fn model_not_found() -> AppError {
+    AppError::new(
+        ErrorCode::ModelNotFound,
+        "O modelo não está instalado nesta máquina.",
+    )
+    .hint("Verifique a conexão de novo para atualizar a lista.")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    /// Minimal HTTP server that answers by path and requested model.
+    async fn serve(answer: fn(&str, &str) -> (u16, String)) -> Endpoint {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut data = Vec::new();
+                let mut buffer = [0; 4096];
+                loop {
+                    let read = stream.read(&mut buffer).await.unwrap();
+                    data.extend_from_slice(&buffer[..read]);
+                    let text = String::from_utf8_lossy(&data);
+                    let Some((head, body)) = text.split_once("\r\n\r\n") else {
+                        continue;
+                    };
+                    let length = head
+                        .lines()
+                        .filter_map(|line| line.split_once(": "))
+                        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+                        .map_or(0, |(_, value)| value.parse().unwrap());
+                    if body.len() < length {
+                        continue;
+                    }
+                    let path = head.split(' ').nth(1).unwrap();
+                    let (status, reply) = answer(path, body);
+                    let reply = format!(
+                        "HTTP/1.1 {status} X\r\nLocation: /api/elsewhere\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}",
+                        reply.len()
+                    );
+                    stream.write_all(reply.as_bytes()).await.unwrap();
+                    break;
+                }
+            }
+        });
+        Endpoint::parse(&format!("127.0.0.1:{port}")).unwrap()
+    }
+
+    fn ollama(path: &str, body: &str) -> (u16, String) {
+        let reply = match path {
+            "/api/version" => json!({"version": "0.40.26"}),
+            "/api/tags" => json!({"models": [
+                {"name": "qwen2.5:3b", "size": 10},
+                {"name": "grande:32b", "size": 20},
+                {"name": "nuvem:cloud", "remote_host": "https://ollama.com:443"},
+                {"name": "sumiu"}
+            ]}),
+            "/api/show" if body.contains("sumiu") => return (404, "{}".into()),
+            "/api/show" if body.contains("qwen2.5") => json!({
+                "capabilities": ["completion", "tools"],
+                "model_info": {"general.architecture": "qwen2", "qwen2.context_length": 32768,
+                    "general.parameter_count": 3_085_938_688_u64}
+            }),
+            _ => json!({
+                "capabilities": ["completion", "tools"],
+                "model_info": {"general.architecture": "x", "x.context_length": 131_072,
+                    "general.parameter_count": 32_000_000_000_u64}
+            }),
+        };
+        (200, reply.to_string())
+    }
+
+    #[tokio::test]
+    async fn lists_and_assesses_models() {
+        let client = Ollama::connect(serve(ollama).await).await.unwrap();
+        let inventory = client.inventory().await.unwrap();
+        assert_eq!(inventory.version, "0.40.26");
+        let result: Vec<_> = inventory
+            .models
+            .iter()
+            .map(|m| (m.model.name.as_str(), m.usable))
+            .collect();
+        assert_eq!(
+            result,
+            [
+                ("grande:32b", true),
+                ("nuvem:cloud", false),
+                ("qwen2.5:3b", false)
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn only_usable_installed_models_can_be_chosen() {
+        let client = Ollama::connect(serve(ollama).await).await.unwrap();
+        assert!(client.require_usable("grande:32b").await.is_ok());
+        for (name, code) in [
+            ("qwen2.5:3b", ErrorCode::ModelUnsuitable),
+            ("nuvem:cloud", ErrorCode::ModelUnsuitable),
+            ("outro", ErrorCode::ModelNotFound),
+        ] {
+            assert_eq!(client.require_usable(name).await.unwrap_err().code, code);
+        }
+    }
+
+    #[tokio::test]
+    async fn redirects_and_foreign_servers_are_refused() {
+        for answer in [
+            (|_, _| (302, String::new())) as fn(&str, &str) -> (u16, String),
+            |_, _| (200, "<html>".into()),
+        ] {
+            let client = Ollama::connect(serve(answer).await).await.unwrap();
+            let error = client.inventory().await.unwrap_err();
+            assert_eq!(error.code, ErrorCode::UnexpectedResponse);
+        }
+    }
+
+    #[tokio::test]
+    async fn explains_when_nothing_is_listening() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let endpoint = Endpoint::parse(&format!("127.0.0.1:{port}")).unwrap();
+        let error = Ollama::connect(endpoint)
+            .await
+            .unwrap()
+            .inventory()
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            error.code,
+            ErrorCode::Unreachable | ErrorCode::Timeout
+        ));
+        assert!(error.hint.unwrap().contains("Abra o Ollama"));
+    }
+}

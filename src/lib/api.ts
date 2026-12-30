@@ -1,0 +1,59 @@
+import { invoke } from "@tauri-apps/api/core";
+
+export interface Settings {
+  endpoint: string;
+  model: string | null;
+  isThisComputer: boolean;
+  file: string;
+}
+
+export interface Assessment {
+  model: {
+    name: string;
+    sizeBytes: number;
+    parameters: number | null;
+    contextTokens: number | null;
+    supportsTools: boolean | null;
+    runsInCloud: boolean;
+  };
+  usable: boolean;
+  blockers: string[];
+  warnings: string[];
+}
+
+export interface Inventory {
+  version: string;
+  models: Assessment[];
+}
+
+export interface Computer {
+  system: string | null;
+  build: string | null;
+  architecture: string;
+  processor: string | null;
+  threads: number;
+  memoryTotalBytes: number;
+  memoryAvailableBytes: number;
+  disks: { mount: string; freeBytes: number; totalBytes: number }[];
+}
+
+export interface AppError {
+  code: string;
+  message: string;
+  hint: string | null;
+}
+
+export function toAppError(error: unknown): AppError {
+  if (typeof error === "object" && error !== null && "code" in error && "message" in error) {
+    return error as AppError;
+  }
+  return { code: "internal", message: "O aplicativo não conseguiu concluir a operação.", hint: "Feche e abra o Strix Desktop de novo." };
+}
+
+export const api = {
+  getComputer: () => invoke<Computer>("get_computer"),
+  getSettings: () => invoke<Settings>("get_settings"),
+  checkInference: (address: string) => invoke<Inventory>("check_inference", { address }),
+  saveEndpoint: (address: string) => invoke<Settings>("save_endpoint", { address }),
+  selectModel: (name: string) => invoke<Settings>("select_model", { name }),
+};

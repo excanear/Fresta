@@ -1,0 +1,97 @@
+//! Preferences on disk. Nothing secret is stored here.
+
+use std::fs;
+use std::io::{ErrorKind, Write};
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::endpoint::Endpoint;
+use crate::error::{AppError, ErrorCode, Result};
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    pub endpoint: Endpoint,
+    pub model: Option<String>,
+}
+
+pub struct SettingsStore {
+    path: PathBuf,
+}
+
+impl SettingsStore {
+    pub fn new(directory: &Path) -> Self {
+        Self {
+            path: directory.join("settings.json"),
+        }
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// An unreadable file is kept as `settings.invalid.json`, never discarded.
+    pub fn load(&self) -> Result<Settings> {
+        let bytes = match fs::read(&self.path) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Settings::default()),
+            Err(_) => return Err(storage("Não foi possível ler as preferências.")),
+        };
+        if let Ok(settings) = serde_json::from_slice(&bytes) {
+            return Ok(settings);
+        }
+        fs::rename(&self.path, self.path.with_extension("invalid.json"))
+            .map_err(|_| storage("O arquivo de preferências está danificado."))?;
+        Ok(Settings::default())
+    }
+
+    /// Writes beside the target and renames, so a crash cannot leave half a file.
+    pub fn save(&self, settings: &Settings) -> Result<()> {
+        let write = || -> std::io::Result<()> {
+            if let Some(directory) = self.path.parent() {
+                fs::create_dir_all(directory)?;
+            }
+            let temporary = self.path.with_extension("tmp");
+            let mut file = fs::File::create(&temporary)?;
+            file.write_all(&serde_json::to_vec_pretty(settings)?)?;
+            file.sync_all()?;
+            drop(file);
+            fs::rename(&temporary, &self.path)
+        };
+        write().map_err(|_| storage("Não foi possível salvar as preferências."))
+    }
+}
+
+fn storage(message: &str) -> AppError {
+    AppError::new(ErrorCode::Storage, message)
+        .hint("Verifique o espaço em disco e as permissões da pasta do aplicativo.")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn starts_with_defaults_and_round_trips() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(&directory.path().join("novo"));
+        assert_eq!(store.load().unwrap(), Settings::default());
+        let settings = Settings {
+            endpoint: Endpoint::parse("192.168.0.20").unwrap(),
+            model: Some("grande".into()),
+        };
+        store.save(&settings).unwrap();
+        store.save(&settings).unwrap();
+        assert_eq!(store.load().unwrap(), settings);
+    }
+
+    #[test]
+    fn keeps_a_damaged_file_for_inspection() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(directory.path());
+        fs::write(store.path(), r#"{"endpoint":"http://8.8.8.8"}"#).unwrap();
+        assert_eq!(store.load().unwrap(), Settings::default());
+        assert!(directory.path().join("settings.invalid.json").exists());
+    }
+}

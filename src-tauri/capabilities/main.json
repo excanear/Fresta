@@ -1,0 +1,13 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "The main window may only call these typed commands. No shell, file or HTTP access.",
+  "windows": ["main"],
+  "permissions": [
+    "allow-get-computer",
+    "allow-get-settings",
+    "allow-check-inference",
+    "allow-save-endpoint",
+    "allow-select-model"
+  ]
+}
