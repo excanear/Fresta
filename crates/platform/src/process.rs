@@ -15,6 +15,7 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 #[derive(Debug)]
 pub struct Finished {
     pub success: bool,
+    pub code: Option<i32>,
     pub stdout: String,
 }
 
@@ -35,6 +36,16 @@ pub fn hidden(program: &Path) -> Command {
     command
 }
 
+/// Runs a constant script. Values must travel in the environment.
+pub fn powershell(script: &'static str) -> Command {
+    let mut command = hidden(&system_program(r"WindowsPowerShell\v1.0\powershell.exe"));
+    command
+        // Inherited from a newer PowerShell, it breaks the built-in modules.
+        .env_remove("PSModulePath")
+        .args(["-NoProfile", "-NonInteractive", "-Command", script]);
+    command
+}
+
 /// Runs to the end or fails with `TimedOut`, killing the program.
 pub async fn run(mut command: Command, limit: Duration) -> io::Result<Finished> {
     let output = tokio::time::timeout(limit, command.output())
@@ -42,6 +53,7 @@ pub async fn run(mut command: Command, limit: Duration) -> io::Result<Finished> 
         .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
     Ok(Finished {
         success: output.status.success(),
+        code: output.status.code(),
         stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
     })
 }

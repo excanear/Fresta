@@ -46,7 +46,33 @@ pub fn distributions() -> io::Result<Vec<Distribution>> {
 }
 
 pub fn docker_cli() -> Option<PathBuf> {
-    program(DOCKER_KEY, r"resources\bin\docker.exe")
+    const CLI: &str = r"resources\bin\docker.exe";
+    program(DOCKER_KEY, CLI).or_else(|| {
+        // Documented folder of the installation for a single user.
+        let data = std::env::var_os("LOCALAPPDATA")?;
+        let path = Path::new(&data).join(r"Programs\DockerDesktop").join(CLI);
+        path.is_file().then_some(path)
+    })
+}
+
+/// Windows' own identifier. It changes if a distribution is made again.
+pub fn distribution_id(name: &str) -> Option<String> {
+    let root = RegKey::predef(HKEY_CURRENT_USER)
+        .open_subkey(WSL_KEY)
+        .ok()?;
+    root.enum_keys().filter_map(Result::ok).find(|id| {
+        root.open_subkey(id)
+            .and_then(|key| key.get_value::<String, _>("DistributionName"))
+            .is_ok_and(|found| found == name)
+    })
+}
+
+/// Opens this program once, the next time the person signs in.
+pub fn open_after_restart() -> io::Result<()> {
+    let program = std::env::current_exe()?;
+    let (key, _) = RegKey::predef(HKEY_CURRENT_USER)
+        .create_subkey(r"Software\Microsoft\Windows\CurrentVersion\RunOnce")?;
+    key.set_value("StrixDesktop", &format!("\"{}\"", program.display()))
 }
 
 /// The Ollama tray app, which keeps the service visible to the user.

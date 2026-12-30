@@ -3,6 +3,7 @@ import { CloseDialog } from "./components/CloseDialog";
 import { useEnvironment } from "./lib/useEnvironment";
 import { useDownload } from "./lib/useDownload";
 import { useEvaluations } from "./lib/useEvaluations";
+import { useSetup } from "./lib/useSetup";
 import { Dashboard } from "./pages/Dashboard";
 import { EvaluationsPage, type View } from "./pages/Evaluations";
 import { type FindingRef, FindingsPage } from "./pages/Findings";
@@ -10,6 +11,7 @@ import { Models } from "./pages/Models";
 import { ReportsPage } from "./pages/Reports";
 import { SettingsPage } from "./pages/SettingsPage";
 import { SystemPage } from "./pages/SystemPage";
+import { SetupPage } from "./pages/SetupPage";
 import { type PageId, pages } from "./pages/registry";
 
 export function App() {
@@ -17,6 +19,7 @@ export function App() {
   const environment = useEnvironment();
   const evaluations = useEvaluations();
   const downloads = useDownload(environment.inference.check);
+  const setup = useSetup(environment.verifyAll);
   const [view, setView] = useState<View>({ name: "list" });
   const [finding, setFinding] = useState<FindingRef | null>(null);
   const [report, setReport] = useState<string | null>(null);
@@ -52,6 +55,14 @@ export function App() {
     document.getElementById("page-title")?.focus();
   }, [page, view, finding, report]);
 
+  // On a new computer, and right after the restart, the assistant is what matters.
+  const offered = useRef(false);
+  useEffect(() => {
+    if (offered.current || !setup.overview) return;
+    offered.current = true;
+    if (setup.overview.restartNeeded || setup.overview.steps.some(({ step, state }) => state !== "done" && state !== "unchecked" && step !== "sandbox")) setPage("setup");
+  }, [setup.overview]);
+
   return (
     <div className="flex h-screen">
       <nav aria-label="Principal" className="flex w-56 shrink-0 flex-col overflow-y-auto bg-perch px-3 py-6">
@@ -70,7 +81,8 @@ export function App() {
         {page === "models" && <Models environment={environment} downloads={downloads} evaluating={evaluations.live !== null} />}
         {page === "findings" && <FindingsPage evaluations={evaluations} chosen={finding} open={openFinding} openReport={openReport} />}
         {page === "reports" && <ReportsPage evaluations={evaluations} chosen={report} open={openReport} openFinding={openFinding} />}
-        {page === "system" && <SystemPage environment={environment} open={setPage} />}
+        {page === "setup" && <SetupPage setup={setup} open={setPage} />}
+        {page === "system" && <SystemPage environment={environment} setup={setup} open={setPage} />}
         {page === "settings" && <SettingsPage environment={environment} />}
       </main>
       {evaluations.wantsToClose && <CloseDialog />}

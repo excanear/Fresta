@@ -5,7 +5,7 @@
 use std::io;
 use std::time::Duration;
 
-use strix_desktop_core::check::Check;
+use strix_desktop_core::check::{Action, Check};
 use strix_desktop_platform::installed::Distribution;
 use strix_desktop_platform::process::{self, Finished};
 use tokio::process::Command;
@@ -102,7 +102,7 @@ pub fn check(
             Some(name) => Check::attention(format!("A distribuição {name} não existe mais."))
                 .hint("Escolha outra em Sistema."),
             None => Check::attention("Nenhuma distribuição Linux está instalada no WSL.")
-                .hint("Esta versão ainda não instala o Ubuntu."),
+                .action(Action::Install),
         };
     };
     if chosen.wsl_version != 2 {

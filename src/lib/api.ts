@@ -43,7 +43,7 @@ export interface Check {
   state: "ready" | "attention" | "blocked";
   detail: string;
   hint: string | null;
-  action: "start_docker" | "start_ollama" | null;
+  action: "start_docker" | "start_ollama" | "install" | null;
 }
 
 export interface Distribution {
@@ -151,6 +151,23 @@ export interface Trial {
   gpuShare: number | null;
 }
 
+export type SetupStep = "windows" | "ubuntu" | "docker" | "ollama" | "strix" | "sandbox";
+
+export interface SetupOverview {
+  steps: { step: SetupStep; state: "done" | "needed" | "unchecked" | "blocked"; downloadBytes: number; problem: AppError | null }[];
+  restartNeeded: boolean;
+  license: string;
+}
+
+export interface SetupProgress {
+  outcome: "running" | "finished" | "restart" | "cancelled" | "failed";
+  step: SetupStep | null;
+  activity: "checking" | "downloading" | "installing" | "waiting_permission" | "starting";
+  doneBytes: number;
+  totalBytes: number;
+  error: AppError | null;
+}
+
 export interface AppError {
   code: string;
   message: string;
@@ -194,4 +211,13 @@ export const api = {
   currentDownload: () => invoke<Download | null>("current_download"),
   tryModel: (name: string) => invoke<Trial>("try_model", { name }),
   removeModel: (name: string) => invoke<Settings>("remove_model", { name }),
+  setupOverview: () => invoke<SetupOverview>("setup_overview"),
+  startSetup: (acceptsLicense: boolean) => invoke<void>("start_setup", { acceptsLicense }),
+  reinstallStrix: () => invoke<void>("reinstall_strix"),
+  cancelSetup: () => invoke<void>("cancel_setup"),
+  currentSetup: () => invoke<SetupProgress | null>("current_setup"),
+  restartWindows: () => invoke<void>("restart_windows"),
+  openDockerLicense: () => invoke<void>("open_docker_license"),
+  createdEnvironment: () => invoke<string | null>("created_environment"),
+  removeEnvironment: () => invoke<void>("remove_environment"),
 };

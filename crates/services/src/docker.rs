@@ -1,12 +1,14 @@
 //! Docker Desktop: the engine itself, and whether the distribution can use it.
 
+use std::collections::HashMap;
 use std::io;
 use std::time::{Duration, Instant};
 
+use serde::Deserialize;
 use strix_desktop_core::check::{Action, Check};
 use strix_desktop_core::error::{AppError, ErrorCode, Result};
 use strix_desktop_platform::{installed, process};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::windows::named_pipe::ClientOptions;
 
 use crate::wsl;
@@ -14,6 +16,8 @@ use crate::wsl;
 const ENGINE_PIPE: &str = r"\\.\pipe\dockerDesktopLinuxEngine";
 const ASK_LIMIT: Duration = Duration::from_secs(5);
 const START_LIMIT: Duration = Duration::from_secs(240);
+/// Unpacking a large layer is silent on slow disks.
+const PULL_SILENCE: Duration = Duration::from_secs(15 * 60);
 const MAX_REPLY_BYTES: u64 = 256 * 1024;
 
 const PING: &str = r#"
@@ -36,6 +40,93 @@ pub async fn engine_version() -> Option<String> {
         .await
         .ok()?
         .ok()?
+}
+
+/// Whether the engine already has this image.
+pub async fn has_image(repository: &str, tag: &str) -> bool {
+    let ask = async {
+        let mut pipe = ClientOptions::new().open(ENGINE_PIPE)?;
+        let request =
+            format!("GET /images/{repository}:{tag}/json HTTP/1.0\r\nHost: docker\r\n\r\n");
+        pipe.write_all(request.as_bytes()).await?;
+        let mut head = [0; 12];
+        pipe.read_exact(&mut head).await?;
+        io::Result::Ok(head.ends_with(b"200"))
+    };
+    matches!(tokio::time::timeout(ASK_LIMIT, ask).await, Ok(Ok(true)))
+}
+
+/// Downloads an image, reporting (done, total) bytes. The engine keeps the
+/// finished layers when the download is interrupted.
+pub async fn pull_image(
+    repository: &str,
+    tag: &str,
+    mut report: impl FnMut(u64, u64),
+) -> Result<()> {
+    let failed = || {
+        AppError::new(
+            ErrorCode::DownloadFailed,
+            "O Docker não terminou de baixar o ambiente isolado.",
+        )
+        .hint("Confira a internet e tente de novo. As partes prontas são aproveitadas.")
+    };
+    let mut pipe = ClientOptions::new()
+        .open(ENGINE_PIPE)
+        .map_err(|_| failed())?;
+    let request = format!(
+        "POST /images/create?fromImage={repository}&tag={tag} HTTP/1.0\r\nHost: docker\r\nContent-Length: 0\r\n\r\n"
+    );
+    pipe.write_all(request.as_bytes())
+        .await
+        .map_err(|_| failed())?;
+    let mut lines = BufReader::new(pipe).lines();
+    let mut layers: HashMap<String, (u64, u64)> = HashMap::new();
+    loop {
+        let line = tokio::time::timeout(PULL_SILENCE, lines.next_line())
+            .await
+            .map_err(|_| failed())?;
+        // The pipe reports its end as an error on some versions.
+        let Ok(Some(line)) = line else { break };
+        // Headers and blank lines are not events.
+        let Ok(event) = serde_json::from_str::<PullEvent>(&line) else {
+            continue;
+        };
+        if event.error.is_some() {
+            return Err(failed());
+        }
+        if event.status == "Downloading" && event.progress.total > 0 {
+            layers.insert(event.id, (event.progress.current, event.progress.total));
+        } else if event.status == "Download complete"
+            && let Some(layer) = layers.get_mut(&event.id)
+        {
+            layer.0 = layer.1;
+        }
+        let sum = |pick: fn(&(u64, u64)) -> u64| layers.values().map(pick).sum();
+        report(sum(|layer| layer.0), sum(|layer| layer.1));
+    }
+    // The engine's own answer decides, not the end of the stream.
+    if has_image(repository, tag).await {
+        Ok(())
+    } else {
+        Err(failed())
+    }
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct PullEvent {
+    status: String,
+    id: String,
+    error: Option<String>,
+    #[serde(rename = "progressDetail")]
+    progress: PullProgress,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct PullProgress {
+    current: u64,
+    total: u64,
 }
 
 async fn ask_engine() -> io::Result<Option<String>> {
@@ -62,8 +153,7 @@ pub async fn check(distribution: Option<&str>) -> Check {
         return if installed::docker_cli().is_some() {
             Check::attention("O Docker Desktop está parado.").action(Action::StartDocker)
         } else {
-            Check::attention("O Docker Desktop não está instalado.")
-                .hint("Esta versão ainda não instala o Docker.")
+            Check::attention("O Docker Desktop não está instalado.").action(Action::Install)
         };
     };
     let Some(distribution) = distribution else {

@@ -19,6 +19,8 @@ pub enum CheckState {
 pub enum Action {
     StartDocker,
     StartOllama,
+    /// Opens the assistant that installs what is missing.
+    Install,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

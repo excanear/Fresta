@@ -29,6 +29,15 @@ const COMMANDS: &[&str] = &[
     "current_download",
     "try_model",
     "remove_model",
+    "setup_overview",
+    "start_setup",
+    "reinstall_strix",
+    "cancel_setup",
+    "current_setup",
+    "restart_windows",
+    "open_docker_license",
+    "created_environment",
+    "remove_environment",
 ];
 
 fn main() {

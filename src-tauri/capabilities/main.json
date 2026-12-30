@@ -34,6 +34,15 @@
     "allow-cancel-download",
     "allow-current-download",
     "allow-try-model",
-    "allow-remove-model"
+    "allow-remove-model",
+    "allow-setup-overview",
+    "allow-start-setup",
+    "allow-reinstall-strix",
+    "allow-cancel-setup",
+    "allow-current-setup",
+    "allow-restart-windows",
+    "allow-open-docker-license",
+    "allow-created-environment",
+    "allow-remove-environment"
   ]
 }

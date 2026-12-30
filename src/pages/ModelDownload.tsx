@@ -62,7 +62,7 @@ function Progress({ download, installed, cancel }: { download: Download; install
         <p>{totalBytes === 0 ? `Preparando o download de ${name}…` : complete ? `Conferindo ${name}…` : `Baixando ${name}: ${gigabytes(doneBytes)} de ${gigabytes(totalBytes)}`}</p>
         <Button onClick={cancel}>Cancelar</Button>
       </div>
-      <progress aria-label={`Download de ${name}`} className="mt-3 h-2 w-full accent-bone" max={totalBytes || 1} value={totalBytes ? doneBytes : undefined} />
+      <progress aria-label={`Download de ${name}`} className="mt-3 h-2 w-full" max={totalBytes || 1} value={totalBytes ? doneBytes : undefined} />
       <p className="mt-2 text-mist">Se você fechar o aplicativo, o download para. Ao baixar de novo, ele continua.</p>
     </div>
   );

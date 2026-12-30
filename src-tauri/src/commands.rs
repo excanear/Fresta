@@ -14,21 +14,37 @@ use strix_desktop_core::model::check_library_name;
 use strix_desktop_core::settings::{Settings, SettingsStore};
 use strix_desktop_platform::computer::{Computer, inspect_computer};
 use strix_desktop_platform::installed::{self, Distribution};
+use strix_desktop_platform::process;
 use strix_desktop_services::download::{Download, Downloader};
 use strix_desktop_services::evaluations::{self, Evaluation, Live, Runner, Setup, Work};
 use strix_desktop_services::ollama::{self, Inventory, Ollama, Trial};
 use strix_desktop_services::report::{self, Format, Report};
+use strix_desktop_services::setup::{self, Installer, Overview, Place, Progress, Step};
 use strix_desktop_services::strix::VersionCache;
-use strix_desktop_services::{bridge, docker, wsl};
+use strix_desktop_services::{bridge, components, docker, wsl};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::Mutex;
+
+/// Programs installed next to the application.
+pub struct Programs {
+    pub relay: PathBuf,
+    /// The only one that runs as administrator.
+    pub helper: PathBuf,
+}
+
+pub struct SetupFolders {
+    pub notes: PathBuf,
+    pub downloads: PathBuf,
+}
 
 pub struct AppState {
     /// Held across read-change-write so two saves cannot overwrite each other,
     /// and never while waiting for the network.
     store: Mutex<SettingsStore>,
-    relay: PathBuf,
+    programs: Programs,
+    setup_folders: SetupFolders,
+    installer: Installer,
     strix: VersionCache,
     /// One start at a time per service; a second caller waits and finds it running.
     starting_docker: Mutex<()>,
@@ -42,10 +58,12 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(store: SettingsStore, relay: PathBuf) -> Self {
+    pub fn new(store: SettingsStore, programs: Programs, setup_folders: SetupFolders) -> Self {
         Self {
             store: Mutex::new(store),
-            relay,
+            programs,
+            setup_folders,
+            installer: Installer::default(),
             strix: VersionCache::default(),
             starting_docker: Mutex::default(),
             starting_ollama: Mutex::default(),
@@ -266,7 +284,7 @@ pub async fn check_ai_path(state: State<'_, AppState>) -> Result<Check> {
     if !local {
         return Ok(bridge::check_other_machine(&name, &ollama.portable_url()).await);
     }
-    let check = bridge::check_this_computer(&name, &state.relay, port).await;
+    let check = bridge::check_this_computer(&name, &state.programs.relay, port).await;
     Ok(if check.is_ready() && ollama::is_exposed(port).await {
         check.hint(
             "Este Ollama também aceita conexões de outras máquinas, se o firewall permitir. Para fechar, saia do Ollama e inicie-o por este aplicativo.",
@@ -348,8 +366,13 @@ async fn prepare(
 
 impl AppState {
     async fn begin(&self, work: Work) -> Result<String> {
+        self.require_no_setup()?;
         let settings = self.settings().await?;
-        let ready = prepare(settings, self.distribution().await?, self.relay.clone());
+        let ready = prepare(
+            settings,
+            self.distribution().await?,
+            self.programs.relay.clone(),
+        );
         self.evaluations.start(work, ready).await
     }
 
@@ -542,4 +565,96 @@ pub async fn remove_model(name: String, state: State<'_, AppState>) -> Result<Se
             Ok(())
         })
         .await
+}
+
+impl AppState {
+    fn require_no_setup(&self) -> Result<()> {
+        if self.installer.is_running() {
+            return Err(AppError::new(
+                ErrorCode::Busy,
+                "Espere a instalação dos componentes terminar.",
+            ));
+        }
+        Ok(())
+    }
+
+    async fn place(&self) -> Result<Place> {
+        let settings = self.settings().await?;
+        Ok(Place {
+            notes: self.setup_folders.notes.clone(),
+            downloads: self.setup_folders.downloads.clone(),
+            helper: self.programs.helper.clone(),
+            distribution: settings.distribution,
+            local_ollama: settings.endpoint.is_this_computer(),
+        })
+    }
+}
+
+/// Looks at the computer. Changes nothing.
+#[tauri::command]
+pub async fn setup_overview(state: State<'_, AppState>) -> Result<Overview> {
+    Ok(state.place().await?.overview().await)
+}
+
+#[tauri::command]
+pub async fn start_setup(accepts_license: bool, state: State<'_, AppState>) -> Result<()> {
+    state.require_idle()?;
+    state
+        .installer
+        .start(state.place().await?, accepts_license, None)
+}
+
+/// Replaces the Strix program. Evaluations and settings stay.
+#[tauri::command]
+pub async fn reinstall_strix(state: State<'_, AppState>) -> Result<()> {
+    state.require_idle()?;
+    state
+        .installer
+        .start(state.place().await?, false, Some(Step::Strix))
+}
+
+#[tauri::command]
+pub fn cancel_setup(state: State<'_, AppState>) {
+    state.installer.cancel();
+}
+
+/// Cheap: answers from memory.
+#[tauri::command]
+pub fn current_setup(state: State<'_, AppState>) -> Option<Progress> {
+    state.installer.current()
+}
+
+#[tauri::command]
+pub fn restart_windows(state: State<'_, AppState>) -> Result<()> {
+    state.require_idle()?;
+    state.require_no_setup()?;
+    setup::restart_windows()
+}
+
+/// Opens one fixed address in the person's browser.
+#[tauri::command]
+pub fn open_docker_license() -> Result<()> {
+    let browser = process::system_program("rundll32.exe");
+    std::process::Command::new(browser)
+        .args(["url.dll,FileProtocolHandler", components::DOCKER_LICENSE])
+        .spawn()
+        .map(drop)
+        .map_err(|_| {
+            AppError::new(ErrorCode::StartFailed, "O navegador não abriu.")
+                .hint(format!("Abra {} no navegador.", components::DOCKER_LICENSE))
+        })
+}
+
+/// Name of the Ubuntu this application created, if there is one.
+#[tauri::command]
+pub async fn created_environment(state: State<'_, AppState>) -> Result<Option<String>> {
+    Ok(state.place().await?.created())
+}
+
+/// Deletes that Ubuntu with every evaluation in it. The interface asks first.
+#[tauri::command]
+pub async fn remove_environment(state: State<'_, AppState>) -> Result<()> {
+    state.require_idle()?;
+    state.require_no_setup()?;
+    setup::remove_environment(&state.place().await?).await
 }

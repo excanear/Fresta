@@ -7,12 +7,13 @@ const labels: Record<LinkAction, string> = {
   start_docker: "Iniciar o Docker",
   start_ollama: "Iniciar o Ollama",
   configure_model: "Configurar modelo",
+  install: "Instalar o que falta",
 };
 
 /** The components Strix needs, in the order they depend on each other. */
 export function Chain({ environment, open }: { environment: Environment; open: (page: PageId) => void }) {
   const { chain, verifying, act } = environment;
-  const run = (action: LinkAction) => (action === "configure_model" ? open("models") : act(action));
+  const run = (action: LinkAction) => (action === "configure_model" ? open("models") : action === "install" ? open("setup") : act(action));
   return (
     <ol>
       {chain.map((link, index) => (

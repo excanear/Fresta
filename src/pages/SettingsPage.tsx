@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { ErrorNote, Facts, Page } from "../components/ui";
-import { type AppError, toAppError } from "../lib/api";
+import { useEffect, useRef, useState } from "react";
+import { Button, ErrorNote, Facts, Page } from "../components/ui";
+import { type AppError, api, toAppError } from "../lib/api";
 import type { Environment } from "../lib/useEnvironment";
 
 export function SettingsPage({ environment }: { environment: Environment }) {
@@ -25,10 +25,64 @@ export function SettingsPage({ environment }: { environment: Environment }) {
         <p id="auto-start-help" className="mt-1 max-w-[65ch] pl-7 text-mist">Só inicia o que estiver parado. Desligue para economizar memória quando não for usar o Strix.</p>
         {error && <div className="mt-4"><ErrorNote error={error} /></div>}
       </section>
+      <Uninstall />
       <section>
         <h2>Sobre</h2>
         <Facts items={[["Versão", __APP_VERSION__], ["Preferências salvas em", settings?.file ?? "não lido"]]} />
       </section>
     </Page>
+  );
+}
+
+function Uninstall() {
+  const [name, setName] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [removed, setRemoved] = useState(false);
+  const [error, setError] = useState<AppError | null>(null);
+  useEffect(() => { api.createdEnvironment().then(setName, () => setName(null)); }, []);
+  const remove = async () => {
+    setAsking(false);
+    setBusy(true);
+    setError(null);
+    try {
+      await api.removeEnvironment();
+      setName(null);
+      setRemoved(true);
+    } catch (reason) {
+      setError(toAppError(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section>
+      <h2>Desinstalar</h2>
+      <p className="mt-2 max-w-[65ch] text-mist">Remova o Strix Desktop em Aplicativos, nas Configurações do Windows. Docker Desktop e Ollama aparecem na mesma lista e continuam instalados, porque outros programas podem usá-los.</p>
+      {name && (
+        <>
+          <p className="mt-3 max-w-[65ch]">O aplicativo criou o {name}, onde ficam o Strix e todas as avaliações. O Windows não o remove junto com o aplicativo, então apague-o aqui antes de desinstalar.</p>
+          <Button className="mt-4" disabled={busy} onClick={() => setAsking(true)}>{busy ? "Apagando…" : `Apagar o ${name}`}</Button>
+        </>
+      )}
+      <p role="status" className="mt-3">{removed && "O Ubuntu e as avaliações foram apagados."}</p>
+      {error && <ErrorNote error={error} />}
+      {asking && name && <RemoveDialog name={name} close={() => setAsking(false)} confirm={() => void remove()} />}
+    </section>
+  );
+}
+
+function RemoveDialog({ name, close, confirm }: { name: string; close: () => void; confirm: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => dialog.current?.showModal(), []);
+  return (
+    <dialog ref={dialog} aria-labelledby="environment-title" onCancel={(event) => { event.preventDefault(); close(); }} className="m-auto max-w-md rounded-lg border border-line bg-perch p-6 text-bone backdrop:bg-night/80">
+      <h2 id="environment-title">Apagar o {name}?</h2>
+      <p className="mt-2 text-mist">Todas as avaliações, relatórios e qualquer outro arquivo guardado nele serão apagados. Não dá para desfazer. Exporte antes o que quiser manter.</p>
+      <div className="mt-5 flex flex-wrap justify-end gap-3">
+        <Button autoFocus onClick={close}>Manter</Button>
+        <Button primary onClick={confirm}>Apagar tudo</Button>
+      </div>
+    </dialog>
   );
 }

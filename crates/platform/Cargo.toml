@@ -6,8 +6,10 @@ publish.workspace = true
 
 [dependencies]
 serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.11"
 sysinfo = { version = "0.40.5", default-features = false, features = ["system", "disk"] }
-tokio = { workspace = true, features = ["process"] }
+tokio = { workspace = true, features = ["process", "rt-multi-thread"] }
 winreg = "0.56"
 
 [lints]

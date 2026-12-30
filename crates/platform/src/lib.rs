@@ -3,3 +3,5 @@
 pub mod computer;
 pub mod installed;
 pub mod process;
+pub mod trust;
+pub mod virtualization;

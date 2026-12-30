@@ -4,13 +4,13 @@ mod commands;
 
 use std::path::PathBuf;
 
-use commands::AppState;
+use commands::{AppState, Programs, SetupFolders};
 use strix_desktop_core::settings::SettingsStore;
 use tauri::{AppHandle, Manager, WindowEvent};
 
-/// The relay is installed next to the application.
-fn relay_program() -> std::io::Result<PathBuf> {
-    Ok(std::env::current_exe()?.with_file_name("strix-desktop-relay.exe"))
+/// The other programs are installed next to the application.
+fn beside(name: &str) -> std::io::Result<PathBuf> {
+    Ok(std::env::current_exe()?.with_file_name(name))
 }
 
 fn bring_forward(app: &AppHandle) {
@@ -29,8 +29,19 @@ fn main() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let store = SettingsStore::new(&app.path().app_config_dir()?);
-            app.manage(AppState::new(store, relay_program()?));
+            let settings = app.path().app_config_dir()?;
+            let programs = Programs {
+                relay: beside("strix-desktop-relay.exe")?,
+                helper: beside("strix-desktop-admin.exe")?,
+            };
+            app.manage(AppState::new(
+                SettingsStore::new(&settings),
+                programs,
+                SetupFolders {
+                    notes: settings.join("setup.json"),
+                    downloads: app.path().app_local_data_dir()?.join("downloads"),
+                },
+            ));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -63,6 +74,15 @@ fn main() {
             commands::current_download,
             commands::try_model,
             commands::remove_model,
+            commands::setup_overview,
+            commands::start_setup,
+            commands::reinstall_strix,
+            commands::cancel_setup,
+            commands::current_setup,
+            commands::restart_windows,
+            commands::open_docker_license,
+            commands::created_environment,
+            commands::remove_environment,
         ])
         // Closing would stop a running evaluation, so the interface asks first.
         .on_window_event(|window, event| {

@@ -29,6 +29,8 @@ pub enum ErrorCode {
     DownloadFailed,
     NothingToExport,
     ExportFailed,
+    UntrustedFile,
+    InstallFailed,
 }
 
 /// An error a person can act on. Raw technical detail never goes in `message`.

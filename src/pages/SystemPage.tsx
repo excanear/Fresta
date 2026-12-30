@@ -4,9 +4,10 @@ import { Button, ErrorNote, Facts, Page } from "../components/ui";
 import { type AppError, type Computer, type Distribution, api, toAppError } from "../lib/api";
 import { gigabytes } from "../lib/format";
 import type { Environment } from "../lib/useEnvironment";
+import type { Setup } from "../lib/useSetup";
 import type { PageId } from "./registry";
 
-export function SystemPage({ environment, open }: { environment: Environment; open: (page: PageId) => void }) {
+export function SystemPage({ environment, setup, open }: { environment: Environment; setup: Setup; open: (page: PageId) => void }) {
   const [computer, setComputer] = useState<Computer | null>(null);
   const [error, setError] = useState<AppError | null>(null);
   const [busy, setBusy] = useState(true);
@@ -32,6 +33,7 @@ export function SystemPage({ environment, open }: { environment: Environment; op
         <Chain environment={environment} open={open} />
       </section>
       <DistributionChoice environment={environment} />
+      <Repair setup={setup} open={open} />
       <section>
         <div className="flex items-center justify-between gap-4">
           <h2>Este computador</h2>
@@ -51,6 +53,30 @@ export function SystemPage({ environment, open }: { environment: Environment; op
         )}
       </section>
     </Page>
+  );
+}
+
+function Repair({ setup, open }: { setup: Setup; open: (page: PageId) => void }) {
+  const [error, setError] = useState<AppError | null>(null);
+  const reinstall = async () => {
+    setError(null);
+    try {
+      await setup.reinstallStrix();
+      open("setup");
+    } catch (reason) {
+      setError(toAppError(reason));
+    }
+  };
+  return (
+    <section>
+      <h2>Reparar</h2>
+      <p className="mt-2 max-w-[65ch] text-mist">O assistente encontra e instala o que falta. Reinstalar o Strix troca só o programa e mantém avaliações e configurações.</p>
+      <div className="mt-4 flex flex-wrap gap-3">
+        <Button onClick={() => open("setup")}>Abrir o assistente</Button>
+        <Button disabled={setup.running} onClick={() => void reinstall()}>Reinstalar o Strix</Button>
+      </div>
+      {error && <div className="mt-4"><ErrorNote error={error} /></div>}
+    </section>
   );
 }
 

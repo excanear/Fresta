@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use strix_desktop_core::check::Check;
+use strix_desktop_core::check::{Action, Check};
 use tokio::sync::Mutex;
 
 use crate::wsl::{self, StrixFile};
@@ -37,7 +37,7 @@ impl VersionCache {
     pub async fn check(&self, distribution: &str, file: Option<&StrixFile>) -> Check {
         let Some(file) = file else {
             return Check::attention(format!("O Strix não está instalado em {distribution}."))
-                .hint("Esta versão ainda não instala o Strix.");
+                .action(Action::Install);
         };
         match self.version(distribution, file).await {
             Some(version) if version == TESTED_VERSION => Check::ready(format!("Strix {version}.")),
@@ -45,7 +45,7 @@ impl VersionCache {
                 "O aplicativo foi testado com a versão {TESTED_VERSION}. Outras podem se comportar de outro jeito."
             )),
             None => Check::attention("O Strix está instalado, mas não respondeu.")
-                .hint("Verifique de novo. Se continuar, reinstale o Strix."),
+                .hint("Verifique de novo. Se continuar, reinstale o Strix em Sistema."),
         }
     }
 }

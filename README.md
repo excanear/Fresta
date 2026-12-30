@@ -2,10 +2,11 @@
 
 Aplicativo para Windows que instala, configura e opera o agente de pentest [Strix](https://github.com/usestrix/strix) por uma interface gráfica. É uma camada sobre a instalação oficial, sem alterar o núcleo do Strix.
 
-**Estado:** prepara o ambiente e roda avaliações. Ainda não instala dependências, e nenhuma avaliação foi feita com uma IA real.
+**Estado:** instala as dependências, prepara o ambiente e roda avaliações. O assistente ainda não foi testado em um Windows limpo, e nenhuma avaliação foi feita com uma IA real.
 
 O que já funciona:
 
+- instalar WSL, Ubuntu, Docker Desktop, Ollama e Strix por um assistente que continua de onde parou;
 - escolher onde o Ollama roda (este computador ou outra máquina da sua rede) e testar a conexão;
 - listar os modelos instalados e bloquear os que não conseguem executar o Strix;
 - verificar Ubuntu, Docker, Strix e Ollama, e iniciar os que estiverem parados;
@@ -24,13 +25,15 @@ npm ci
 npm run tauri dev                 # abre o aplicativo
 npm test                          # testes da interface
 cargo test --workspace            # testes em Rust (rode `npm run build` antes)
+# testes reais do assistente: baixam arquivos e criam um Ubuntu próprio, que é apagado no fim
+$env:STRIX_TEST_FOLDER = "$PWD\target\teste"; cargo test -p strix-desktop-services real_ -- --ignored --nocapture
 npm run tauri build               # gera o MSI
 ```
 
 ## Estrutura
 
 - `src/`: interface em React. Só chama os comandos listados em `src-tauri/build.rs`.
-- `src-tauri/`: janela, permissões e comandos. Valida toda entrada.
+- `src-tauri/`: janela, permissões e comandos. Valida toda entrada. `strix-desktop-admin` é o único programa que roda como administrador.
 - `crates/core`: regras e tipos: endereço, modelo, erros e preferências.
 - `crates/platform`: dados do Windows, programas instalados e execução de processos.
 - `crates/services`: Docker, WSL, Strix, Ollama e a ponte entre eles.

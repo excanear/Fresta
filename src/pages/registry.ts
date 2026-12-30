@@ -8,4 +8,5 @@ export const pages = [
   { id: "settings", name: "Configurações" },
 ] as const;
 
-export type PageId = (typeof pages)[number]["id"];
+/** The assistant opens from other pages, so it stays out of the menu. */
+export type PageId = (typeof pages)[number]["id"] | "setup";
