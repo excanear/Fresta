@@ -2,12 +2,23 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main",
   "description": "The main window may only call these typed commands. No shell, file or HTTP access.",
-  "windows": ["main"],
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "allow-get-computer",
     "allow-get-settings",
     "allow-check-inference",
     "allow-save-endpoint",
-    "allow-select-model"
+    "allow-select-model",
+    "allow-list-distributions",
+    "allow-choose-distribution",
+    "allow-set-auto-start",
+    "allow-check-ubuntu",
+    "allow-check-docker",
+    "allow-check-strix",
+    "allow-check-ai-path",
+    "allow-start-docker",
+    "allow-start-ollama"
   ]
 }

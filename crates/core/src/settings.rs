@@ -9,11 +9,26 @@ use serde::{Deserialize, Serialize};
 use crate::endpoint::Endpoint;
 use crate::error::{AppError, ErrorCode, Result};
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub endpoint: Endpoint,
     pub model: Option<String>,
+    /// WSL distribution that holds Strix. `None` follows the WSL default.
+    pub distribution: Option<String>,
+    /// Start Docker and the local Ollama when the application opens.
+    pub auto_start: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            endpoint: Endpoint::default(),
+            model: None,
+            distribution: None,
+            auto_start: true,
+        }
+    }
 }
 
 pub struct SettingsStore {
@@ -80,10 +95,22 @@ mod tests {
         let settings = Settings {
             endpoint: Endpoint::parse("192.168.0.20").unwrap(),
             model: Some("grande".into()),
+            distribution: Some("Ubuntu-24.04".into()),
+            auto_start: false,
         };
         store.save(&settings).unwrap();
         store.save(&settings).unwrap();
         assert_eq!(store.load().unwrap(), settings);
+    }
+
+    #[test]
+    fn reads_files_from_older_versions() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = SettingsStore::new(directory.path());
+        fs::write(store.path(), r#"{"endpoint":"http://10.0.0.5:11434"}"#).unwrap();
+        let settings = store.load().unwrap();
+        assert_eq!(settings.endpoint, Endpoint::parse("10.0.0.5").unwrap());
+        assert!(settings.auto_start);
     }
 
     #[test]

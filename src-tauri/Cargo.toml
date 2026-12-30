@@ -3,6 +3,7 @@ name = "strix-desktop"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+default-run = "strix-desktop"
 description = "Interface para Windows do agente de pentest Strix"
 
 [build-dependencies]

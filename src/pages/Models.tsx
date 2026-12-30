@@ -2,17 +2,17 @@ import { type FormEvent, useEffect, useState } from "react";
 import { Button, ErrorNote, Page } from "../components/ui";
 import { type AppError, type Assessment, toAppError } from "../lib/api";
 import { contextSize, gigabytes, parameterCount } from "../lib/format";
-import type { Inference } from "../lib/useInference";
+import type { Environment } from "../lib/useEnvironment";
 
 const thisComputer = "http://127.0.0.1:11434";
 
-export function Models({ inference }: { inference: Inference }) {
-  const { settings, inventory, error, addressError, checking, check, selectModel } = inference;
+export function Models({ environment }: { environment: Environment }) {
+  const { settings, inventory, error, addressError, checking, selectModel } = environment.inference;
   return (
     <Page title="Modelos de IA" intro="A IA roda no Ollama, neste computador ou em outra máquina sua. O aplicativo não usa provedores externos.">
       <section>
         <h2>Onde a IA roda</h2>
-        {settings ? <MachineForm key={settings.endpoint} endpoint={settings.endpoint} local={settings.isThisComputer} busy={checking} submit={check} /> : !error && <p className="mt-4 text-mist">Lendo as preferências…</p>}
+        {settings ? <MachineForm key={settings.endpoint} endpoint={settings.endpoint} local={settings.isThisComputer} busy={environment.verifying} submit={environment.setMachine} /> : !error && <p className="mt-4 text-mist">Lendo as preferências…</p>}
         <div className="mt-5" aria-live="polite">
           {addressError && <div className="mb-4"><ErrorNote error={addressError} /></div>}
           {checking && settings && <p className="text-mist">Procurando o Ollama em {settings.endpoint}…</p>}

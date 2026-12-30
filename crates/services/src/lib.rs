@@ -1,3 +1,7 @@
-//! External services the application talks to.
+//! The services an evaluation depends on: detect, start and verify each one.
 
+pub mod bridge;
+pub mod docker;
 pub mod ollama;
+pub mod strix;
+pub mod wsl;

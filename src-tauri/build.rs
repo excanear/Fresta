@@ -5,6 +5,15 @@ const COMMANDS: &[&str] = &[
     "check_inference",
     "save_endpoint",
     "select_model",
+    "list_distributions",
+    "choose_distribution",
+    "set_auto_start",
+    "check_ubuntu",
+    "check_docker",
+    "check_strix",
+    "check_ai_path",
+    "start_docker",
+    "start_ollama",
 ];
 
 fn main() {

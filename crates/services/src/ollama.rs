@@ -1,7 +1,8 @@
-//! Read-only Ollama client. Never downloads, loads or removes a model.
+//! Ollama: a read-only client, plus starting the copy on this computer.
 
-use std::net::SocketAddr;
-use std::time::Duration;
+use std::ffi::OsStr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::time::{Duration, Instant};
 
 use reqwest::{Client, Response, StatusCode, redirect};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -9,9 +10,11 @@ use serde_json::{Map, Value, json};
 use strix_desktop_core::endpoint::{Endpoint, check_address};
 use strix_desktop_core::error::{AppError, ErrorCode, Result};
 use strix_desktop_core::model::{Assessment, ModelFacts, assess};
+use strix_desktop_platform::{installed, process};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
+const START_LIMIT: Duration = Duration::from_secs(60);
 const MAX_RESPONSE_BYTES: usize = 32 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize)]
@@ -23,6 +26,8 @@ pub struct Inventory {
 
 pub struct Ollama {
     endpoint: Endpoint,
+    /// The checked address behind a host name.
+    address: Option<SocketAddr>,
     client: Client,
 }
 
@@ -64,6 +69,7 @@ impl Ollama {
             .redirect(redirect::Policy::none())
             .connect_timeout(CONNECT_TIMEOUT)
             .timeout(REQUEST_TIMEOUT);
+        let mut address = None;
         if let Some(domain) = endpoint.domain() {
             let not_found = || {
                 AppError::new(
@@ -84,6 +90,11 @@ impl Ollama {
             for address in &addresses {
                 check_address(address.ip())?;
             }
+            address = addresses
+                .iter()
+                .copied()
+                .find(SocketAddr::is_ipv4)
+                .or(addresses.first().copied());
             builder = builder.resolve_to_addrs(domain, &addresses);
         }
         let client = builder.build().map_err(|_| {
@@ -92,7 +103,25 @@ impl Ollama {
                 "Não foi possível preparar a conexão com o Ollama.",
             )
         })?;
-        Ok(Self { endpoint, client })
+        Ok(Self {
+            endpoint,
+            address,
+            client,
+        })
+    }
+
+    /// Whether an Ollama answers, without listing its models.
+    pub async fn responds(&self) -> bool {
+        self.get::<Version>("/api/version").await.is_ok()
+    }
+
+    /// An address that also works inside WSL, which may not know Windows host
+    /// names. HTTPS keeps the name because the certificate depends on it.
+    pub fn portable_url(&self) -> String {
+        match self.address {
+            Some(address) if !self.endpoint.is_https() => format!("http://{address}"),
+            _ => self.endpoint.to_string(),
+        }
     }
 
     pub async fn inventory(&self) -> Result<Inventory> {
@@ -209,6 +238,66 @@ impl Ollama {
             .hint(hint)
         }
     }
+}
+
+/// Opens the Ollama app unless it already answers, and waits for it. It is told
+/// to listen on this computer only, whatever `OLLAMA_HOST` says in Windows.
+pub async fn start(endpoint: &Endpoint) -> Result<()> {
+    if !endpoint.is_this_computer() {
+        return Err(AppError::new(
+            ErrorCode::StartFailed,
+            "O aplicativo só inicia o Ollama deste computador.",
+        ));
+    }
+    let client = Ollama::connect(endpoint.clone()).await?;
+    if client.responds().await {
+        return Ok(());
+    }
+    let app = installed::ollama_app().ok_or_else(|| {
+        AppError::new(ErrorCode::NotInstalled, "O Ollama não está instalado.")
+            .hint("Esta versão ainda não instala o Ollama.")
+    })?;
+    let failed = || {
+        AppError::new(ErrorCode::StartFailed, "O Ollama não iniciou.")
+            .hint("Abra o Ollama pelo Menu Iniciar e verifique de novo.")
+    };
+    let host = format!("{}:{}", Ipv4Addr::LOCALHOST, endpoint.port());
+    process::launch(&app, &[("OLLAMA_HOST", OsStr::new(&host))]).map_err(|_| failed())?;
+    let deadline = Instant::now() + START_LIMIT;
+    while Instant::now() < deadline {
+        if client.responds().await {
+            return Ok(());
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    Err(failed())
+}
+
+/// Whether the local Ollama also listens on this computer's network address.
+pub async fn is_exposed(port: u16) -> bool {
+    match network_address().await {
+        Some(ip) => {
+            let connection = tokio::net::TcpStream::connect((ip, port));
+            matches!(
+                tokio::time::timeout(Duration::from_secs(2), connection).await,
+                Ok(Ok(_))
+            )
+        }
+        None => false,
+    }
+}
+
+/// Connecting a UDP socket picks a route and sends nothing.
+async fn network_address() -> Option<IpAddr> {
+    let socket = tokio::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0))
+        .await
+        .ok()?;
+    socket
+        .connect((Ipv4Addr::new(192, 0, 2, 1), 9))
+        .await
+        .ok()?;
+    let ip = socket.local_addr().ok()?.ip();
+    (!ip.is_loopback() && !ip.is_unspecified()).then_some(ip)
 }
 
 fn unexpected() -> AppError {
@@ -337,6 +426,38 @@ mod tests {
             let error = client.inventory().await.unwrap_err();
             assert_eq!(error.code, ErrorCode::UnexpectedResponse);
         }
+    }
+
+    #[tokio::test]
+    async fn notices_when_ollama_is_open_to_the_network() {
+        let Some(ip) = network_address().await else {
+            return;
+        };
+        let open = TcpListener::bind("0.0.0.0:0").await.unwrap();
+        assert!(is_exposed(open.local_addr().unwrap().port()).await, "{ip}");
+        let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        assert!(!is_exposed(closed.local_addr().unwrap().port()).await);
+    }
+
+    #[tokio::test]
+    async fn never_starts_anything_for_another_machine() {
+        let other = Endpoint::parse("192.168.0.20").unwrap();
+        assert_eq!(
+            start(&other).await.unwrap_err().code,
+            ErrorCode::StartFailed
+        );
+    }
+
+    #[tokio::test]
+    async fn gives_wsl_an_address_instead_of_a_windows_name() {
+        let by_name = Ollama::connect(Endpoint::parse("localhost:9").unwrap())
+            .await
+            .unwrap();
+        assert_eq!(by_name.portable_url(), "http://127.0.0.1:9");
+        let secure = Ollama::connect(Endpoint::parse("https://localhost:9").unwrap())
+            .await
+            .unwrap();
+        assert_eq!(secure.portable_url(), "https://localhost:9");
     }
 
     #[tokio::test]

@@ -21,7 +21,7 @@ const marks: Record<LinkState, { label: string; color: string; path: ReactNode }
   ready: { label: "Pronto", color: "text-sage", path: <path d="m5.5 10.5 3 3 6-7" /> },
   attention: { label: "Precisa de atenção", color: "text-amber", path: <path d="M10 5v6m0 3.4v.1" /> },
   checking: { label: "Verificando", color: "text-mist", path: <path d="M6 10h.1m3.9 0h.1m3.9 0h.1" /> },
-  unavailable: { label: "Não verificado", color: "text-mist", path: <path d="M6.5 10h7" /> },
+  unavailable: { label: "Depende de outro componente", color: "text-mist", path: <path d="M6.5 10h7" /> },
 };
 
 /** Shape and text carry the state too, so it never depends on color alone. */

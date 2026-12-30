@@ -2,12 +2,14 @@
 
 Aplicativo para Windows que instala, configura e opera o agente de pentest [Strix](https://github.com/usestrix/strix) por uma interface gráfica. É uma camada sobre a instalação oficial, sem alterar o núcleo do Strix.
 
-**Estado:** fundação. Ainda não inicia avaliações.
+**Estado:** prepara o ambiente. Ainda não inicia avaliações nem instala dependências.
 
 O que já funciona:
 
 - escolher onde o Ollama roda (este computador ou outra máquina da sua rede) e testar a conexão;
 - listar os modelos instalados e bloquear os que não conseguem executar o Strix;
+- verificar Ubuntu, Docker, Strix e Ollama, e iniciar os que estiverem parados;
+- ligar o Strix, no Ubuntu, ao Ollama do Windows sem abrir portas na rede;
 - mostrar os dados deste computador.
 
 ## Desenvolvimento
@@ -27,6 +29,6 @@ npm run tauri build               # gera o MSI
 - `src/`: interface em React. Só chama os comandos listados em `src-tauri/build.rs`.
 - `src-tauri/`: janela, permissões e comandos. Valida toda entrada.
 - `crates/core`: regras e tipos: endereço, modelo, erros e preferências.
-- `crates/platform`: dados do Windows e do hardware.
-- `crates/services`: clientes de serviços externos (hoje, o Ollama).
+- `crates/platform`: dados do Windows, programas instalados e execução de processos.
+- `crates/services`: Docker, WSL, Strix, Ollama e a ponte entre eles.
 - `docs/decisions`: decisões de arquitetura e seus motivos.

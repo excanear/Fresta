@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { Assessment, Settings } from "./api";
-import { type InferenceState, inferenceLink } from "./chain";
+import type { Assessment, Check, Settings } from "./api";
+import { type InferenceState, type Part, aiLink, partLink } from "./chain";
 import { contextSize } from "./format";
 
-const settings: Settings = { endpoint: "http://127.0.0.1:11434", model: "grande", isThisComputer: true, file: "" };
+const settings: Settings = { endpoint: "http://127.0.0.1:11434", model: "grande", distribution: null, autoStart: true, isThisComputer: true, file: "" };
 const model = (usable: boolean): Assessment => ({
   model: { name: "grande", sizeBytes: 1, parameters: 1, contextTokens: 131072, supportsTools: true, runsInCloud: false },
   usable, blockers: [], warnings: [],
@@ -11,19 +11,42 @@ const model = (usable: boolean): Assessment => ({
 const state = (change: Partial<InferenceState> = {}): InferenceState => ({
   settings, inventory: { version: "1", models: [model(true)] }, error: null, checking: false, ...change,
 });
+const check = (change: Partial<Check> = {}): Check => ({ state: "ready", detail: "ok", hint: null, action: null, ...change });
+const part = (change: Partial<Part> = {}): Part => ({ check: check(), busy: null, error: null, ...change });
+const failure = { code: "unreachable", message: "Sem resposta.", hint: null };
 
-describe("inferenceLink", () => {
-  it("is ready only with a chosen, installed and usable model", () => {
-    expect(inferenceLink(state()).state).toBe("ready");
-    expect(inferenceLink(state({ settings: { ...settings, model: null } })).state).toBe("attention");
-    expect(inferenceLink(state({ inventory: { version: "1", models: [] } })).state).toBe("attention");
-    expect(inferenceLink(state({ inventory: { version: "1", models: [model(false)] } })).state).toBe("attention");
+describe("partLink", () => {
+  it("never shows an old result while checking or after a failure", () => {
+    expect(partLink("Docker", part({ busy: "Iniciando…" })).state).toBe("checking");
+    expect(partLink("Docker", part({ error: failure }))).toMatchObject({ state: "attention", detail: "Sem resposta." });
+    expect(partLink("Docker", part({ check: null })).state).toBe("checking");
   });
 
-  it("never keeps an old ready state over an error or a check in progress", () => {
-    const error = { code: "unreachable", message: "Sem resposta.", hint: null };
-    expect(inferenceLink(state({ error }))).toMatchObject({ state: "attention", detail: "Sem resposta." });
-    expect(inferenceLink(state({ checking: true })).state).toBe("checking");
+  it("keeps the start button after a failed start", () => {
+    const stopped = check({ state: "attention", action: "start_docker" });
+    expect(partLink("Docker", part({ check: stopped, error: failure })).action).toBe("start_docker");
+  });
+});
+
+describe("aiLink", () => {
+  it("is ready only with a chosen, installed, usable and reachable model", () => {
+    expect(aiLink(state(), part()).state).toBe("ready");
+    expect(aiLink(state({ settings: { ...settings, model: null } }), part()).state).toBe("attention");
+    expect(aiLink(state({ inventory: { version: "1", models: [] } }), part()).state).toBe("attention");
+    expect(aiLink(state({ inventory: { version: "1", models: [model(false)] } }), part()).state).toBe("attention");
+    expect(aiLink(state(), part({ check: check({ state: "attention" }) })).state).toBe("attention");
+    expect(aiLink(state(), part({ check: check({ state: "blocked" }) })).state).toBe("unavailable");
+    expect(aiLink(state(), part({ check: null })).state).toBe("checking");
+  });
+
+  it("offers to start a stopped local Ollama, otherwise the settings", () => {
+    const stopped = part({ check: check({ state: "blocked", action: "start_ollama" }) });
+    expect(aiLink(state({ error: failure }), stopped).action).toBe("start_ollama");
+    expect(aiLink(state({ error: failure }), part({ check: null })).action).toBe("configure_model");
+  });
+
+  it("never keeps an old ready state over a check in progress", () => {
+    expect(aiLink(state({ checking: true }), part()).state).toBe("checking");
   });
 });
 

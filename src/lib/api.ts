@@ -3,6 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 export interface Settings {
   endpoint: string;
   model: string | null;
+  distribution: string | null;
+  autoStart: boolean;
   isThisComputer: boolean;
   file: string;
 }
@@ -37,6 +39,19 @@ export interface Computer {
   disks: { mount: string; freeBytes: number; totalBytes: number }[];
 }
 
+export interface Check {
+  state: "ready" | "attention" | "blocked";
+  detail: string;
+  hint: string | null;
+  action: "start_docker" | "start_ollama" | null;
+}
+
+export interface Distribution {
+  name: string;
+  wslVersion: number;
+  isDefault: boolean;
+}
+
 export interface AppError {
   code: string;
   message: string;
@@ -56,4 +71,13 @@ export const api = {
   checkInference: (address: string) => invoke<Inventory>("check_inference", { address }),
   saveEndpoint: (address: string) => invoke<Settings>("save_endpoint", { address }),
   selectModel: (name: string) => invoke<Settings>("select_model", { name }),
+  listDistributions: () => invoke<Distribution[]>("list_distributions"),
+  chooseDistribution: (name: string) => invoke<Settings>("choose_distribution", { name }),
+  setAutoStart: (enabled: boolean) => invoke<Settings>("set_auto_start", { enabled }),
+  checkUbuntu: () => invoke<Check>("check_ubuntu"),
+  checkDocker: () => invoke<Check>("check_docker"),
+  checkStrix: () => invoke<Check>("check_strix"),
+  checkAiPath: () => invoke<Check>("check_ai_path"),
+  startDocker: () => invoke<void>("start_docker"),
+  startOllama: () => invoke<void>("start_ollama"),
 };

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { type AppError, type Settings, api, toAppError } from "./api";
 import type { InferenceState } from "./chain";
 
@@ -9,7 +9,8 @@ export function useInference() {
   const [addressError, setAddressError] = useState<AppError | null>(null);
   const latest = useRef(0);
 
-  const run = useCallback(async (address?: string) => {
+  /** Resolves to the settings in force, or `null` when they could not be read or saved. */
+  const run = useCallback(async (address?: string): Promise<Settings | null> => {
     const turn = ++latest.current;
     const apply = (change: Partial<InferenceState>) => {
       if (turn === latest.current) setState((current) => ({ ...current, ...change }));
@@ -21,28 +22,26 @@ export function useInference() {
         saved = await api.saveEndpoint(address);
       } catch (error) {
         if (turn === latest.current) setAddressError(toAppError(error));
-        return;
+        return null;
       }
     }
     apply({ checking: true, error: null });
+    let settings: Settings | null = null;
     try {
-      const settings = saved ?? (await api.getSettings());
+      settings = saved ?? (await api.getSettings());
       apply({ settings, inventory: null });
       const inventory = await api.checkInference(settings.endpoint);
       apply({ inventory, checking: false });
     } catch (error) {
       apply({ error: toAppError(error), checking: false });
     }
+    return settings;
   }, []);
 
-  useEffect(() => void run(), [run]);
+  const setSettings = useCallback((settings: Settings) => setState((current) => ({ ...current, settings })), []);
+  const selectModel = useCallback(async (name: string) => setSettings(await api.selectModel(name)), [setSettings]);
 
-  const selectModel = useCallback(async (name: string) => {
-    const settings = await api.selectModel(name);
-    setState((current) => ({ ...current, settings }));
-  }, []);
-
-  return { ...state, addressError, check: run, selectModel };
+  return { ...state, addressError, check: run, selectModel, setSettings };
 }
 
 export type Inference = ReturnType<typeof useInference>;

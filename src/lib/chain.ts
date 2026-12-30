@@ -1,11 +1,21 @@
-import type { AppError, Inventory, Settings } from "./api";
+import type { AppError, Check, Inventory, Settings } from "./api";
 
 export type LinkState = "ready" | "attention" | "checking" | "unavailable";
+export type LinkAction = NonNullable<Check["action"]> | "configure_model";
 
 export interface ChainLink {
   name: string;
   state: LinkState;
   detail: string;
+  hint: string | null;
+  action: LinkAction | null;
+}
+
+/** One component as the interface knows it. `busy` replaces the last result, so nothing stale looks current. */
+export interface Part {
+  check: Check | null;
+  busy: string | null;
+  error: AppError | null;
 }
 
 export interface InferenceState {
@@ -15,11 +25,25 @@ export interface InferenceState {
   checking: boolean;
 }
 
-/** What the AI link can truthfully claim. "Ready" requires a model that passed the check just now. */
-export function inferenceLink({ settings, inventory, error, checking }: InferenceState): ChainLink {
-  const link = (state: LinkState, detail: string): ChainLink => ({ name: "Modelo de IA", state, detail });
+export function partLink(name: string, { check, busy, error }: Part): ChainLink {
+  if (busy) return { name, state: "checking", detail: busy, hint: null, action: null };
+  // A failed start keeps the button, so the user can try again.
+  if (error) return { name, state: "attention", detail: error.message, hint: error.hint, action: check?.action ?? null };
+  if (!check) return { name, state: "checking", detail: "Aguardando a verificação…", hint: null, action: null };
+  return { name, ...check, state: check.state === "blocked" ? "unavailable" : check.state };
+}
+
+/** "Ready" requires a model that passed the check just now and a path from Ubuntu to it. */
+export function aiLink({ settings, inventory, error, checking }: InferenceState, path: Part): ChainLink {
+  const name = "Modelo de IA";
+  const link = (state: LinkState, detail: string, hint: string | null = null): ChainLink => ({ name, state, detail, hint, action: state === "attention" ? "configure_model" : null });
+  if (path.busy) return partLink(name, path);
   if (checking) return link("checking", "Verificando o Ollama…");
-  if (error) return link("attention", error.message);
+  if (error) {
+    const start = path.check?.action ?? null;
+    const shown = path.error ?? error;
+    return { ...link("attention", shown.message, shown.hint), action: start ?? "configure_model" };
+  }
   if (!settings || !inventory) return link("checking", "Lendo as preferências…");
   if (!settings.model) {
     return link("attention", inventory.models.some((item) => item.usable) ? "Escolha o modelo que o Strix vai usar." : "Nenhum modelo instalado consegue executar o Strix.");
@@ -27,5 +51,7 @@ export function inferenceLink({ settings, inventory, error, checking }: Inferenc
   const chosen = inventory.models.find((item) => item.model.name === settings.model);
   if (!chosen) return link("attention", `O modelo ${settings.model} não está mais instalado.`);
   if (!chosen.usable) return link("attention", `O modelo ${settings.model} não consegue executar o Strix.`);
-  return link("ready", `${settings.model}, ${settings.isThisComputer ? "neste computador" : "em outra máquina"}.`);
+  const reach = partLink(name, path);
+  if (reach.state !== "ready") return reach;
+  return link("ready", `${settings.model}, ${settings.isThisComputer ? "neste computador" : "em outra máquina"}.`, reach.hint);
 }

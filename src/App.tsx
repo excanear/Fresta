@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { Facts, Page } from "./components/ui";
-import { useInference } from "./lib/useInference";
+import { Page } from "./components/ui";
+import { useEnvironment } from "./lib/useEnvironment";
 import { Dashboard } from "./pages/Dashboard";
 import { Models } from "./pages/Models";
+import { SettingsPage } from "./pages/SettingsPage";
 import { SystemPage } from "./pages/SystemPage";
 import { type PageId, pages, upcoming } from "./pages/registry";
 
 export function App() {
   const [page, setPage] = useState<PageId>("dashboard");
-  const inference = useInference();
+  const environment = useEnvironment();
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
 
@@ -35,14 +36,10 @@ export function App() {
         </ul>
       </nav>
       <main ref={main} className="min-w-0 flex-1 overflow-y-auto">
-        {page === "dashboard" && <Dashboard inference={inference} open={setPage} />}
-        {page === "models" && <Models inference={inference} />}
-        {page === "system" && <SystemPage />}
-        {page === "settings" && (
-          <Page title="Configurações" intro="Por enquanto, a única preferência é onde a IA roda. Ela fica em Modelos de IA.">
-            <Facts items={[["Versão", __APP_VERSION__], ["Arquivo", inference.settings?.file ?? "não lido"]]} />
-          </Page>
-        )}
+        {page === "dashboard" && <Dashboard environment={environment} open={setPage} />}
+        {page === "models" && <Models environment={environment} />}
+        {page === "system" && <SystemPage environment={environment} open={setPage} />}
+        {page === "settings" && <SettingsPage environment={environment} />}
         {upcoming[page] && (
           <Page title={pages.find(({ id }) => id === page)?.name ?? ""}>
             <div>

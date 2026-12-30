@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
+import { Chain } from "../components/Chain";
 import { Button, ErrorNote, Facts, Page } from "../components/ui";
-import { type AppError, type Computer, api, toAppError } from "../lib/api";
+import { type AppError, type Computer, type Distribution, api, toAppError } from "../lib/api";
 import { gigabytes } from "../lib/format";
+import type { Environment } from "../lib/useEnvironment";
+import type { PageId } from "./registry";
 
-export function SystemPage() {
+export function SystemPage({ environment, open }: { environment: Environment; open: (page: PageId) => void }) {
   const [computer, setComputer] = useState<Computer | null>(null);
   const [error, setError] = useState<AppError | null>(null);
   const [busy, setBusy] = useState(true);
@@ -20,7 +23,15 @@ export function SystemPage() {
   }, []);
   useEffect(() => void read(), [read]);
   return (
-    <Page title="Sistema" intro="Dados lidos deste computador. A verificação do Ubuntu, do Docker e do Strix ainda não existe nesta versão.">
+    <Page title="Sistema" intro="O estado real de cada componente. Verificar abre o Ubuntu se ele estiver parado, mas não inicia o Docker nem o Ollama.">
+      <section>
+        <div className="mb-5 flex items-center justify-between gap-4">
+          <h2>Componentes</h2>
+          <Button disabled={environment.verifying} onClick={() => void environment.verifyAll()}>{environment.verifying ? "Verificando…" : "Verificar de novo"}</Button>
+        </div>
+        <Chain environment={environment} open={open} />
+      </section>
+      <DistributionChoice environment={environment} />
       <section>
         <div className="flex items-center justify-between gap-4">
           <h2>Este computador</h2>
@@ -40,5 +51,36 @@ export function SystemPage() {
         )}
       </section>
     </Page>
+  );
+}
+
+/** Only worth showing when there is something to choose. */
+function DistributionChoice({ environment }: { environment: Environment }) {
+  const [all, setAll] = useState<Distribution[]>([]);
+  const [error, setError] = useState<AppError | null>(null);
+  useEffect(() => {
+    api.listDistributions().then(setAll, (reason) => setError(toAppError(reason)));
+  }, []);
+  const saved = environment.inference.settings?.distribution ?? null;
+  const current = saved ?? all.find((item) => item.isDefault)?.name ?? all[0]?.name ?? "";
+  const missing = saved !== null && !all.some((item) => item.name === saved);
+  if (error) return <ErrorNote error={error} />;
+  if (all.length < 2 && !missing) return null;
+  const choose = async (name: string) => {
+    setError(null);
+    try {
+      await environment.chooseDistribution(name);
+    } catch (reason) {
+      setError(toAppError(reason));
+    }
+  };
+  return (
+    <section>
+      <h2><label htmlFor="distribution">Distribuição com o Strix</label></h2>
+      <select id="distribution" className="mt-3 h-10 w-full max-w-sm rounded-md border border-line bg-perch px-3" disabled={environment.verifying} value={current} onChange={(event) => void choose(event.target.value)}>
+        {missing && <option value={saved} disabled>{saved} (removida)</option>}
+        {all.map((item) => <option key={item.name} value={item.name}>{item.name}</option>)}
+      </select>
+    </section>
   );
 }
