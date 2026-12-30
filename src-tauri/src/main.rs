@@ -84,7 +84,7 @@ fn main() {
             commands::created_environment,
             commands::remove_environment,
         ])
-        // Closing would stop a running evaluation, so the interface asks first.
+        // Closing would stop an evaluation or installation, so the interface asks first.
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event
                 && window.state::<AppState>().ask_before_closing()

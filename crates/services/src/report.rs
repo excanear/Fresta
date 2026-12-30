@@ -141,13 +141,36 @@ pub async fn export(distribution: &str, id: &str, format: Format) -> Result<Vec<
         )
         .hint("O Strix só cria a planilha e o JSON quando registra alguma falha.")
     })?;
-    // Without the mark, Excel misreads accents.
-    let mark = if format == Format::Csv {
-        "\u{feff}"
+    Ok(if format == Format::Csv {
+        // Without the mark, Excel misreads accents.
+        format!("\u{feff}{}", without_formulas(&content))
     } else {
-        ""
-    };
-    Ok(format!("{mark}{content}").into_bytes())
+        content
+    }
+    .into_bytes())
+}
+
+/// Spreadsheets run cells that start with these characters, and a finding can
+/// quote the target. An apostrophe makes them plain text.
+fn without_formulas(csv: &str) -> String {
+    let mut out = String::with_capacity(csv.len());
+    let (mut quoted, mut starting) = (false, true);
+    for c in csv.chars() {
+        if starting && c == '"' && !quoted {
+            quoted = true;
+            out.push(c);
+            continue;
+        }
+        if starting && matches!(c, '=' | '+' | '-' | '@' | '\t') {
+            out.push('\'');
+        }
+        if c == '"' {
+            quoted = !quoted;
+        }
+        starting = !quoted && matches!(c, ',' | '\n' | '\r');
+        out.push(c);
+    }
+    out
 }
 
 /// A safe default file name built from the target.
@@ -434,6 +457,14 @@ mod tests {
             "&lt;img src=x> !\\[a](http://x) `<b>` ok\n```\n<i>\n```\n&lt;s>\n`&lt;u>"
         );
         assert!(harmless("```\nsem fim").ends_with("\n```"));
+    }
+
+    #[test]
+    fn spreadsheets_never_get_a_formula() {
+        assert_eq!(
+            without_formulas("id,title\r\n1,=A1\r\n@x,\"=B, \"\"-c\"\"\n=d\",a=b\n"),
+            "id,title\r\n1,'=A1\r\n'@x,\"'=B, \"\"-c\"\"\n=d\",a=b\n"
+        );
     }
 
     #[test]

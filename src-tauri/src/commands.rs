@@ -53,7 +53,7 @@ pub struct AppState {
     downloads: Downloader,
     /// A trial loads a whole model, so only one runs at a time.
     trying: Mutex<()>,
-    /// The person tried to close the window during an evaluation.
+    /// The person tried to close the window during an evaluation or installation.
     closing: Arc<AtomicBool>,
 }
 
@@ -75,7 +75,7 @@ impl AppState {
     }
 
     pub fn ask_before_closing(&self) -> bool {
-        let running = self.evaluations.current().is_some();
+        let running = self.evaluations.current().is_some() || self.installer.is_running();
         self.closing.store(running, Ordering::Relaxed);
         running
     }
@@ -439,7 +439,8 @@ pub async fn show_evaluation(id: String, state: State<'_, AppState>) -> Result<E
     evaluations::show(&state.storage().await?, &id).await
 }
 
-/// `true` stops the evaluation, waits for it to be saved and closes.
+/// `true` stops the evaluation, waits for it to be saved and closes. An
+/// installation stops at its next download, never in the middle of an installer.
 #[tauri::command]
 pub async fn answer_close(close: bool, app: AppHandle, state: State<'_, AppState>) -> Result<()> {
     if !close {
@@ -447,7 +448,8 @@ pub async fn answer_close(close: bool, app: AppHandle, state: State<'_, AppState
         return Ok(());
     }
     state.evaluations.stop();
-    while state.evaluations.current().is_some() {
+    while state.evaluations.current().is_some() || state.installer.is_running() {
+        state.installer.cancel();
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     }
     app.exit(0);

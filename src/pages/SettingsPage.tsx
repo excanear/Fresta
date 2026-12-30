@@ -29,6 +29,7 @@ export function SettingsPage({ environment }: { environment: Environment }) {
       <section>
         <h2>Sobre</h2>
         <Facts items={[["Versão", __APP_VERSION__], ["Preferências salvas em", settings?.file ?? "não lido"]]} />
+        <p className="mt-4 max-w-[65ch] text-mist">Projeto independente, sem vínculo com os criadores do Strix, a Docker ou a Ollama. As licenças das bibliotecas usadas estão em LICENCAS-DE-TERCEIROS.txt, na pasta do aplicativo.</p>
       </section>
     </Page>
   );

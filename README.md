@@ -1,6 +1,6 @@
 # Strix Desktop
 
-Aplicativo para Windows que instala, configura e opera o agente de pentest [Strix](https://github.com/usestrix/strix) por uma interface gráfica. É uma camada sobre a instalação oficial, sem alterar o núcleo do Strix.
+Aplicativo para Windows que instala, configura e opera o agente de pentest [Strix](https://github.com/usestrix/strix) por uma interface gráfica. É uma camada sobre a instalação oficial, sem alterar o núcleo do Strix. Projeto independente, sem vínculo com os criadores do Strix.
 
 **Estado:** instala as dependências, prepara o ambiente e roda avaliações. O assistente ainda não foi testado em um Windows limpo, e nenhuma avaliação foi feita com uma IA real.
 
@@ -27,6 +27,7 @@ npm test                          # testes da interface
 cargo test --workspace            # testes em Rust (rode `npm run build` antes)
 # testes reais do assistente: baixam arquivos e criam um Ubuntu próprio, que é apagado no fim
 $env:STRIX_TEST_FOLDER = "$PWD\target\teste"; cargo test -p strix-desktop-services real_ -- --ignored --nocapture
+node scripts/notices.mjs          # refaz os avisos de licença; rode ao mudar dependências
 npm run tauri build               # gera o MSI
 ```
 
@@ -38,3 +39,5 @@ npm run tauri build               # gera o MSI
 - `crates/platform`: dados do Windows, programas instalados e execução de processos.
 - `crates/services`: Docker, WSL, Strix, Ollama e a ponte entre eles.
 - `docs/decisions`: decisões de arquitetura e seus motivos.
+- `docs/seguranca.md`: o que o aplicativo protege e o que não consegue garantir.
+- `docs/lancamento.md`: teste em Windows limpo, assinatura e o que falta para publicar.

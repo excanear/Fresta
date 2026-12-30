@@ -15,13 +15,13 @@
 
 ## Administrador
 - Só a ativação do WSL precisa. Docker (`--user`, recomendado por eles) e Ollama instalam para o usuário atual.
-- `strix-desktop-admin.exe` faz só isso, sem opções, e confere a soma do pacote por conta própria.
+- `strix-desktop-admin.exe` faz só isso, sem opções, e não confia em quem o abriu: copia o pacote para a própria pasta, em Arquivos de Programas, e confere essa cópia. Na pasta da pessoa, um atalho poderia ser trocado depois da conferência.
 - A licença do Docker é aceita pela pessoa na tela. O serviço recusa instalar sem isso.
 
 ## Ubuntu
 - Se já existe uma distribuição com WSL 2, ela é usada, e nada além da pasta `~/.strix` muda.
-- O Ubuntu criado por nós tem um usuário `strix` sem senha, que não vira administrador.
+- O Ubuntu criado por nós tem um usuário `strix` sem senha, que não vira administrador do Ubuntu. Ele está no grupo `docker`, que o Strix exige e que dá controle total sobre o Docker.
 - Só é possível apagar pelo aplicativo o Ubuntu que ele criou. O identificador do Windows é comparado, não só o nome.
 
 ## Interrupção
-- Só downloads podem ser pausados. Cortar um instalador no meio poderia deixar um programa quebrado.
+- Só downloads podem ser pausados. Fechar o aplicativo espera o instalador atual terminar. Cortar um instalador no meio poderia deixar um programa quebrado.

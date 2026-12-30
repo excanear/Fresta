@@ -80,6 +80,17 @@ pub fn ollama_app() -> Option<PathBuf> {
     program(OLLAMA_KEY, "ollama app.exe")
 }
 
+/// System32, from a place only administrators can change. The environment
+/// variable is not safe for a program that runs as administrator.
+pub fn system_folder() -> Option<PathBuf> {
+    let root: String = RegKey::predef(HKEY_LOCAL_MACHINE)
+        .open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion")
+        .ok()?
+        .get_value("SystemRoot")
+        .ok()?;
+    Some(Path::new(&root).join("System32"))
+}
+
 fn program(key: &str, file: &str) -> Option<PathBuf> {
     [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE]
         .into_iter()
