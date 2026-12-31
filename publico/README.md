@@ -11,7 +11,7 @@ O Fresta não altera o Strix. É um projeto independente, sem vínculo com os cr
 **Versão beta, para testes.** O Strix já abriu pelo aplicativo, mas ainda faltam dois testes importantes:
 
 - concluir uma análise real, até o relatório;
-- rodar o assistente de instalação em um Windows limpo, com a ativação do WSL e do Docker.
+- rodar o assistente de instalação em um Windows 10 ou 11 limpo, com o reinício. Em um Windows Server descartável, ele já instalou todos os componentes.
 
 Baixe a versão mais recente em [Lançamentos](https://github.com/excanear/Fresta/releases).
 

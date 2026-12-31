@@ -7,6 +7,7 @@
 | Revisão de segurança | feita, ver `seguranca.md` |
 | Avisos de licença | feitos, vão dentro do MSI |
 | Instalar e remover o MSI | conferido em cada lançamento, em um Windows do GitHub |
+| Instalar todos os componentes | conferido pelo fluxo **Clean Windows** em um Windows Server 2025 do GitHub, sem o reinício e com o recurso do Windows já ativado |
 | Teste em Windows 10 e 11 limpos | **falta** |
 | Análise com uma IA real | o Strix abriu pelo aplicativo em 31/12/2026, com IA local, mas nenhum pedido terminou. **Falta** uma análise completa |
 | Certificado de assinatura | **falta**: precisa ser comprado em nome do responsável |

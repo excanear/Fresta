@@ -2,8 +2,6 @@
 name: Clean Windows
 on:
   workflow_dispatch:
-  push:
-    branches: [teste-windows-limpo]
 permissions:
   contents: read
 jobs:
