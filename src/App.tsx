@@ -58,7 +58,7 @@ export function App() {
         {page === "system" && <SystemPage environment={environment} setup={setup} open={setPage} />}
         {page === "settings" && <SettingsPage environment={environment} />}
       </main>
-      {wantsToClose && <CloseDialog installing={setup.running} />}
+      {wantsToClose && <CloseDialog />}
     </div>
   );
 }

@@ -7,50 +7,42 @@
 
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
-use std::path::Path;
+use std::path::PathBuf;
 
 use fresta_core::error::{AppError, ErrorCode, Result};
 use fresta_core::external::HostedModel;
+use fresta_core::model::Assessment;
+use fresta_core::request::{Mode, Request, TargetKind};
 use fresta_platform::computer::available_memory;
 use fresta_platform::process::{self, system_program};
-use serde::Deserialize;
 use serde_json::json;
 
 use crate::bridge;
-use crate::evaluations::{Ai, MEMORY_TO_START, Setup, little_memory};
+use crate::ollama::Ollama;
 
-/// How thorough the Strix scan is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum Mode {
-    Quick,
-    Standard,
-    Deep,
+/// Everything Strix needs, checked at the moment it opens.
+pub struct Setup {
+    pub distribution: String,
+    pub strix: String,
+    pub ai: Ai,
 }
 
-impl Mode {
-    fn flag(self) -> &'static str {
-        match self {
-            Mode::Quick => "quick",
-            Mode::Standard => "standard",
-            Mode::Deep => "deep",
-        }
-    }
+pub enum Ai {
+    Own {
+        relay: PathBuf,
+        ollama: Ollama,
+        /// Set when Ollama is on this computer and needs the private bridge.
+        local_port: Option<u16>,
+        model: Box<Assessment>,
+    },
+    OpenRouter {
+        key: String,
+        model: HostedModel,
+    },
 }
 
-/// What the person wants Strix to test.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Target {
-    /// A folder's code (a Windows path) rather than a site.
-    pub folder: bool,
-    pub target: String,
-    pub mode: Mode,
-    pub instruction: String,
-    /// US dollars; only sent for paid models.
-    pub budget_usd: Option<u32>,
-}
-
+/// Ubuntu, Docker and Strix's sandbox still have to grow after the start.
+const MEMORY_TO_START: u64 = 2 << 30;
 /// Recent messages Strix keeps word for word when it summarizes older ones.
 const KEEP_TOKENS: u64 = 2_000;
 /// Hosted models take far more, but every request pays for all of it again.
@@ -105,7 +97,7 @@ if [ -n "$FRESTA_BUDGET" ]; then set -- "$@" --max-budget "$FRESTA_BUDGET"; fi
 "#;
 
 /// Verified against Strix 1.8.1; see `docs/decisions/0004-contexto-da-ia.md`.
-pub(crate) fn environment(model: &str, url: &str, context: u64) -> BTreeMap<&'static str, String> {
+fn environment(model: &str, url: &str, context: u64) -> BTreeMap<&'static str, String> {
     BTreeMap::from([
         ("STRIX_LLM", format!("ollama/{model}")),
         ("LLM_API_BASE", url.into()),
@@ -135,7 +127,7 @@ pub(crate) fn environment(model: &str, url: &str, context: u64) -> BTreeMap<&'st
 }
 
 /// The key only ever travels in the environment, never on a command line.
-pub(crate) fn hosted_environment(model: &HostedModel, key: &str) -> BTreeMap<&'static str, String> {
+fn hosted_environment(model: &HostedModel, key: &str) -> BTreeMap<&'static str, String> {
     BTreeMap::from([
         ("STRIX_LLM", format!("openrouter/{}", model.id)),
         ("LLM_API_KEY", key.into()),
@@ -158,12 +150,35 @@ pub(crate) fn hosted_environment(model: &HostedModel, key: &str) -> BTreeMap<&'s
     ])
 }
 
+fn mode(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Quick => "quick",
+        Mode::Standard => "standard",
+        Mode::Deep => "deep",
+    }
+}
+
+/// The scope is an order to the AI, not a network block. The person's own notes
+/// come last.
+fn instruction(request: &Request) -> String {
+    let scope = match request.kind {
+        TargetKind::Web => format!(
+            "Authorized scope: only {}. Do not test, scan or contact any other host.",
+            request.target
+        ),
+        TargetKind::Folder => "Authorized scope: only the source code provided. Do not test, scan or contact third-party hosts.".into(),
+    };
+    let language = "Write every finding and the final report in Brazilian Portuguese. Keep code, payloads and evidence unchanged.";
+    let text = format!("{scope} {language}\n\n{}", request.notes);
+    text.trim_end().to_owned()
+}
+
 /// The whole plan: what to run and the environment it carries. Pure, so a test
 /// can check it without opening a window.
 fn plan<'a>(
     distribution: &'a str,
     strix: &str,
-    target: &Target,
+    request: &Request,
     ai: BTreeMap<&'static str, String>,
     budget: Option<u32>,
     link: Option<(&str, u16)>,
@@ -174,13 +189,17 @@ fn plan<'a>(
         .unwrap_or_default();
     vars.extend([
         ("FRESTA_STRIX", strix.into()),
-        ("FRESTA_TARGET", target.target.clone()),
+        ("FRESTA_TARGET", request.target.clone()),
         (
             "FRESTA_KIND",
-            if target.folder { "folder" } else { "web" }.into(),
+            match request.kind {
+                TargetKind::Folder => "folder",
+                TargetKind::Web => "web",
+            }
+            .into(),
         ),
-        ("FRESTA_MODE", target.mode.flag().into()),
-        ("FRESTA_INSTRUCTION", target.instruction.clone()),
+        ("FRESTA_MODE", mode(request.mode).into()),
+        ("FRESTA_INSTRUCTION", instruction(request)),
         (
             "FRESTA_BUDGET",
             budget
@@ -211,7 +230,7 @@ fn plan<'a>(
 /// Opens Strix in a new terminal window, configured and ready. A local model is
 /// loaded first, which can take minutes, so a refusal shows up in the
 /// application and not halfway through the analysis.
-pub async fn open(setup: Setup, target: &Target) -> Result<()> {
+pub async fn open(setup: Setup, request: &Request) -> Result<()> {
     let failed = || {
         AppError::new(ErrorCode::StartFailed, "Não foi possível abrir o Strix.")
             .hint("Tente de novo. Se persistir, reinicie o computador.")
@@ -237,19 +256,19 @@ pub async fn open(setup: Setup, target: &Target) -> Result<()> {
             if let Some(port) = local_port {
                 // The window finds out the bridge's address by itself.
                 ai.remove("LLM_API_BASE");
-                relay_path = Some((text(&relay).ok_or_else(failed)?, port));
+                relay_path = Some((relay.to_str().ok_or_else(failed)?.to_owned(), port));
             }
             (ai, None)
         }
-        Ai::OpenRouter { key, model, .. } => (
+        Ai::OpenRouter { key, model } => (
             hosted_environment(&model, &key),
-            target.budget_usd.filter(|_| !model.free),
+            request.budget_usd.filter(|_| !model.free),
         ),
     };
     let link = relay_path
         .as_ref()
         .map(|(relay, port)| (relay.as_str(), *port));
-    let (arguments, vars) = plan(&setup.distribution, &setup.strix, target, ai, budget, link);
+    let (arguments, vars) = plan(&setup.distribution, &setup.strix, request, ai, budget, link);
     let mut all = vec![("WSL_UTF8", OsStr::new("1"))];
     all.extend(
         vars.iter()
@@ -258,13 +277,21 @@ pub async fn open(setup: Setup, target: &Target) -> Result<()> {
     process::open_console(&system_program("wsl.exe"), &arguments, &all).map_err(|_| failed())
 }
 
-fn text(path: &Path) -> Option<String> {
-    path.to_str().map(str::to_owned)
+fn little_memory(free: u64) -> AppError {
+    AppError::new(
+        ErrorCode::ModelLoadFailed,
+        format!(
+            "Com o modelo aberto sobra só {} GB de memória, e o computador travaria.",
+            format!("{:.1}", free as f64 / (1u64 << 30) as f64).replace('.', ",")
+        ),
+    )
+    .hint("Feche outros programas, escolha um modelo menor ou use o Ollama de outra máquina.")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
 
     fn model(id: &str, free: bool) -> HostedModel {
         HostedModel::new(
@@ -277,20 +304,63 @@ mod tests {
         .unwrap()
     }
 
-    fn target() -> Target {
-        Target {
-            folder: true,
+    fn request() -> Request {
+        Request {
+            kind: TargetKind::Folder,
             target: r"C:\Projetos\loja".into(),
             mode: Mode::Quick,
-            instruction: String::new(),
+            notes: String::new(),
+            authorized: true,
             budget_usd: Some(2),
         }
     }
 
     #[test]
+    fn asks_ollama_for_the_context_and_never_lets_it_cut() {
+        let variables = environment("grande:32b", "http://127.0.0.1:1", 98_304);
+        let body: Value = serde_json::from_str(&variables["LLM_EXTRA_BODY"]).unwrap();
+        assert_eq!(body["options"]["num_ctx"], 98_304);
+        assert_eq!(body["truncate"], false);
+        assert_eq!(variables["STRIX_CONTEXT_FALLBACK_TOKENS"], "98304");
+        assert_eq!(variables["STRIX_TELEMETRY"], "0");
+    }
+
+    #[test]
+    fn external_ai_gets_the_key_and_refuses_training_on_the_data() {
+        let model = |id, price| HostedModel::new(id, "", 1_048_576, true, (price, price)).unwrap();
+        let free = hosted_environment(&model("z-ai/glm-5.3:free", 0.0), "sk-or-x");
+        assert!(free["LLM_EXTRA_BODY"].contains("allow"));
+        let variables = hosted_environment(&model("z-ai/glm-5.3", 1.0), "sk-or-x");
+        assert_eq!(variables["STRIX_LLM"], "openrouter/z-ai/glm-5.3");
+        let body: Value = serde_json::from_str(&variables["LLM_EXTRA_BODY"]).unwrap();
+        assert_eq!(body["provider"]["data_collection"], "deny");
+        assert_eq!(variables["LLM_API_KEY"], "sk-or-x");
+        assert_eq!(variables["STRIX_CONTEXT_FALLBACK_TOKENS"], "200000");
+        assert_eq!(variables["STRIX_TELEMETRY"], "0");
+        assert!(!variables.contains_key("LLM_API_BASE"));
+    }
+
+    #[test]
+    fn strix_is_told_to_stay_on_the_target() {
+        let mut asked = request();
+        assert!(instruction(&asked).contains("only the source code provided"));
+        asked.kind = TargetKind::Web;
+        asked.target = "https://exemplo.com/".into();
+        asked.notes = "Foque no login.".into();
+        let text = instruction(&asked);
+        assert!(text.starts_with("Authorized scope: only https://exemplo.com/."));
+        assert!(text.ends_with("\n\nFoque no login."));
+    }
+
+    #[test]
+    fn says_how_much_memory_is_left() {
+        assert!(little_memory(966_367_641).message.contains("0,9 GB"));
+    }
+
+    #[test]
     fn no_value_reaches_the_command_line() {
         let ai = hosted_environment(&model("z-ai/glm-5.3", false), "sk-or-x");
-        let (arguments, vars) = plan("Ubuntu-24.04", "/s/strix", &target(), ai, Some(2), None);
+        let (arguments, vars) = plan("Ubuntu-24.04", "/s/strix", &request(), ai, Some(2), None);
         assert_eq!(arguments[..3], ["--distribution", "Ubuntu-24.04", "--exec"]);
         let joined = arguments.join(" ");
         assert!(!joined.contains("loja") && !joined.contains("sk-or-x"));
@@ -304,7 +374,7 @@ mod tests {
     #[test]
     fn wsl_forwards_every_variable() {
         let ai = environment("grande", "http://192.168.0.20:11434", 98_304);
-        let (_, vars) = plan("Ubuntu-24.04", "/s/strix", &target(), ai, None, None);
+        let (_, vars) = plan("Ubuntu-24.04", "/s/strix", &request(), ai, None, None);
         let shared: Vec<_> = vars["WSLENV"].split(':').collect();
         for name in vars.keys().filter(|name| **name != "WSLENV") {
             assert!(shared.contains(name), "{name} missing from WSLENV");
@@ -317,7 +387,7 @@ mod tests {
     fn this_computers_ollama_goes_through_the_bridge() {
         let ai = environment("grande", "", 98_304);
         let relay = Some((r"C:\Fresta\fresta-relay.exe", 11434));
-        let (arguments, vars) = plan("Ubuntu-24.04", "/s/strix", &target(), ai, None, relay);
+        let (arguments, vars) = plan("Ubuntu-24.04", "/s/strix", &request(), ai, None, relay);
         assert_eq!(vars["FRESTA_PORT"], "11434");
         assert_eq!(vars["FRESTA_RELAY"], r"C:\Fresta\fresta-relay.exe");
         assert_eq!(arguments.last(), Some(&bridge::LISTEN));

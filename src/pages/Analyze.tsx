@@ -1,11 +1,16 @@
 import { type FormEvent, useState } from "react";
 import { Button, ErrorNote, Page } from "../components/ui";
 import { type AppError, type Mode, type Settings, api, toAppError } from "../lib/api";
-import { modeText } from "../lib/evaluation";
 import { dollars } from "../lib/format";
 
 const field = "mt-1.5 w-full rounded-md border border-line bg-perch px-3";
 const choice = "flex cursor-pointer items-start gap-3 py-1.5";
+
+const modeText: Record<Mode, { name: string; detail: string }> = {
+  quick: { name: "Rápida", detail: "Procura as falhas mais prováveis e de maior impacto." },
+  standard: { name: "Padrão", detail: "Equilibra cobertura e tempo." },
+  deep: { name: "Profunda", detail: "Explora o alvo com vários agentes. Pode levar muitas horas em IA local." },
+};
 
 /** Collects the target and options, then opens Strix in its own terminal. */
 export function Analyze({ ready, settings, openDashboard }: { ready: boolean; settings: Settings | null; openDashboard: () => void }) {
@@ -14,12 +19,14 @@ export function Analyze({ ready, settings, openDashboard }: { ready: boolean; se
   const [address, setAddress] = useState("");
   const [mode, setMode] = useState<Mode>("quick");
   const [instruction, setInstruction] = useState("");
-  const [budget, setBudget] = useState("");
+  /** `null` until the person types, so the saved limit applies. */
+  const [typedBudget, setBudget] = useState<string | null>(null);
   const [authorized, setAuthorized] = useState(false);
   const [busy, setBusy] = useState(false);
   const [opened, setOpened] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
 
+  const budget = typedBudget ?? String(settings?.budgetUsd ?? "");
   const target = (folder ? path : address).trim();
   const local = settings?.provider === "ollama";
   const free = !local && (settings?.externalModel?.endsWith(":free") ?? false);
@@ -40,7 +47,7 @@ export function Analyze({ ready, settings, openDashboard }: { ready: boolean; se
     setBusy(true);
     setError(null);
     try {
-      await api.launchStrix({ folder, target, mode, instruction: instruction.trim(), budgetUsd: paid && budget ? Number(budget) : null });
+      await api.launchStrix({ kind: folder ? "folder" : "web", target, mode, notes: instruction.trim(), authorized, budgetUsd: paid && budget ? Number(budget) : null });
       setOpened(true);
     } catch (reason) {
       setError(toAppError(reason));

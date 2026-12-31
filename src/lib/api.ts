@@ -81,106 +81,14 @@ export interface Distribution {
 export type TargetKind = "web" | "folder";
 export type Mode = "quick" | "standard" | "deep";
 
-/** What the person asks the launcher to open Strix on. */
-export interface LaunchTarget {
-  folder: boolean;
-  target: string;
-  mode: Mode;
-  instruction: string;
-  budgetUsd: number | null;
-}
-
-export interface EvaluationRequest {
+/** What the person asks Strix to analyze. Checked again outside the interface. */
+export interface LaunchRequest {
   kind: TargetKind;
   target: string;
   mode: Mode;
   notes: string;
   authorized: boolean;
-}
-
-export interface Step {
-  id: number;
-  agent: string;
-  when: string;
-  tool: string;
-  text: string;
-}
-
-export interface Evaluation {
-  id: string;
-  kind: TargetKind;
-  target: string;
-  mode: Mode;
-  notes: string;
-  model: string;
-  createdAt: string;
-  endedAt: string | null;
-  state: "running" | "completed" | "stopped" | "interrupted" | "failed";
-  canResume: boolean;
-  findings: { id: string; title: string; severity: string }[];
-  requests: number;
-  tokens: number;
-  agents: { name: string; status: string }[];
-  activity: Step[];
-  technical: string;
-  outOfMemory: boolean;
-  outOfBudget: boolean;
-  outOfRequests: boolean;
-  /** US dollars. Zero with local AI. */
-  cost: number;
-}
-
-export interface Live {
-  id: string;
-  phase: "loading_model" | "connecting" | "copying" | "running" | "stopping";
-  aiResponding: boolean;
-  evaluation: Evaluation | null;
-}
-
-export interface Finding {
-  id: string;
-  title: string;
-  severity: string;
-  description: string;
-  impact: string;
-  target: string;
-  technicalAnalysis: string;
-  pocDescription: string;
-  pocScriptCode: string;
-  remediationSteps: string;
-  evidence: string;
-  assumptions: string;
-  counterevidence: string;
-  confidence: string;
-  severityChangeConditions: string;
-  fixEffort: string;
-  fixVerification: string;
-  cvss: string;
-  endpoint: string;
-  method: string;
-  cwe: string;
-  cve: string;
-  timestamp: string;
-  package: string;
-  fixedVersion: string;
-  locations: { file: string; line: number | null; snippet: string; before: string; after: string }[];
-}
-
-export interface Report {
-  evaluation: Evaluation;
-  sections: { executiveSummary: string; methodology: string; technicalAnalysis: string; recommendations: string };
-  findings: Finding[];
-  coverage: { surface: string; risk: string; outcome: string; evidence: string }[];
-}
-
-export type ExportFormat = "markdown" | "csv" | "sarif" | "json";
-
-export interface Download {
-  name: string;
-  state: "running" | "done" | "cancelled" | "failed";
-  doneBytes: number;
-  totalBytes: number;
-  error: AppError | null;
+  budgetUsd: number | null;
 }
 
 export interface Trial {
@@ -237,20 +145,9 @@ export const api = {
   startDocker: () => invoke<void>("start_docker"),
   startOllama: () => invoke<void>("start_ollama"),
   chooseFolder: () => invoke<string | null>("choose_folder"),
-  launchStrix: (target: LaunchTarget) => invoke<void>("launch_strix", { target }),
-  startEvaluation: (request: EvaluationRequest) => invoke<string>("start_evaluation", { request }),
-  resumeEvaluation: (id: string) => invoke<string>("resume_evaluation", { id }),
-  stopEvaluation: () => invoke<void>("stop_evaluation"),
-  currentEvaluation: () => invoke<{ live: Live | null; wantsToClose: boolean }>("current_evaluation"),
-  listEvaluations: () => invoke<Evaluation[]>("list_evaluations"),
-  showEvaluation: (id: string) => invoke<Evaluation>("show_evaluation", { id }),
+  launchStrix: (request: LaunchRequest) => invoke<void>("launch_strix", { request }),
   closingRequested: () => invoke<boolean>("closing_requested"),
   answerClose: (close: boolean) => invoke<void>("answer_close", { close }),
-  loadReport: (id: string) => invoke<Report>("load_report", { id }),
-  exportReport: (id: string, format: ExportFormat) => invoke<string | null>("export_report", { id, format }),
-  startDownload: (name: string) => invoke<void>("start_download", { name }),
-  cancelDownload: () => invoke<void>("cancel_download"),
-  currentDownload: () => invoke<Download | null>("current_download"),
   tryModel: (name: string) => invoke<Trial>("try_model", { name }),
   removeModel: (name: string) => invoke<Settings>("remove_model", { name }),
   setupOverview: () => invoke<SetupOverview>("setup_overview"),

@@ -8,24 +8,20 @@ use fresta_core::check::CheckState;
 use fresta_core::check::{Action, Check};
 use fresta_core::endpoint::Endpoint;
 use fresta_core::error::{AppError, ErrorCode, Result};
-use fresta_core::evaluation::Request;
 use fresta_core::external::{Provider, check_budget, check_key};
-use fresta_core::model::check_library_name;
+use fresta_core::request::Request;
 use fresta_core::settings::{Settings, SettingsStore};
 use fresta_platform::computer::{Computer, inspect_computer};
 use fresta_platform::installed::{self, Distribution};
 use fresta_platform::{credential, process};
-use fresta_services::download::{Download, Downloader};
-use fresta_services::evaluations::{self, Ai, Evaluation, Live, Runner, Setup, Work};
-use fresta_services::launcher;
+use fresta_services::launcher::{self, Ai, Setup};
 use fresta_services::ollama::{self, Inventory, Ollama, Trial};
 use fresta_services::openrouter::{self, Hosted, OpenRouter};
-use fresta_services::report::{self, Format, Report};
 use fresta_services::setup::{self, Installer, Overview, Place, Progress, Step};
 use fresta_services::strix::VersionCache;
 use fresta_services::{bridge, components, docker, wsl};
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
 use tokio::sync::Mutex;
 
@@ -52,11 +48,9 @@ pub struct AppState {
     /// One start at a time per service; a second caller waits and finds it running.
     starting_docker: Mutex<()>,
     starting_ollama: Mutex<()>,
-    evaluations: Runner,
-    downloads: Downloader,
     /// A trial loads a whole model, so only one runs at a time.
     trying: Mutex<()>,
-    /// The person tried to close the window during an evaluation or installation.
+    /// The person tried to close the window during an installation.
     closing: Arc<AtomicBool>,
 }
 
@@ -70,15 +64,13 @@ impl AppState {
             strix: VersionCache::default(),
             starting_docker: Mutex::default(),
             starting_ollama: Mutex::default(),
-            evaluations: Runner::default(),
-            downloads: Downloader::default(),
             trying: Mutex::default(),
             closing: Arc::default(),
         }
     }
 
     pub fn ask_before_closing(&self) -> bool {
-        let running = self.evaluations.current().is_some() || self.installer.is_running();
+        let running = self.installer.is_running();
         self.closing.store(running, Ordering::Relaxed);
         running
     }
@@ -209,12 +201,6 @@ pub async fn list_distributions() -> Result<Vec<Distribution>> {
 
 #[tauri::command]
 pub async fn choose_distribution(name: String, state: State<'_, AppState>) -> Result<SettingsView> {
-    if state.evaluations.current().is_some() {
-        return Err(AppError::new(
-            ErrorCode::Busy,
-            "Não é possível trocar durante uma avaliação.",
-        ));
-    }
     if !distributions()?.iter().any(|item| item.name == name) {
         return Err(AppError::new(
             ErrorCode::UnknownDistribution,
@@ -339,7 +325,7 @@ pub async fn choose_folder(app: AppHandle) -> Option<String> {
     Some(folder.display().to_string())
 }
 
-/// Checks everything an evaluation needs at the moment it starts.
+/// Checks everything Strix needs at the moment it opens.
 async fn prepare(
     settings: Settings,
     distribution: Option<String>,
@@ -385,7 +371,6 @@ async fn prepare(
             ai: Ai::OpenRouter {
                 model,
                 key: client.key().into(),
-                budget_usd: check_budget(settings.budget_usd)?,
             },
         });
     }
@@ -407,86 +392,19 @@ async fn prepare(
     })
 }
 
-impl AppState {
-    async fn begin(&self, work: Work) -> Result<String> {
-        self.require_no_setup()?;
-        let settings = self.settings().await?;
-        let ready = prepare(
-            settings,
-            self.distribution().await?,
-            self.programs.relay.clone(),
-        );
-        self.evaluations.start(work, ready).await
-    }
-
-    async fn storage(&self) -> Result<String> {
-        self.distribution().await?.ok_or_else(|| {
-            AppError::new(
-                ErrorCode::NotReady,
-                "As avaliações ficam no Ubuntu, que não está pronto.",
-            )
-            .hint("Abra Sistema e verifique os componentes.")
-        })
-    }
-}
-
-#[tauri::command]
-pub async fn start_evaluation(request: Request, state: State<'_, AppState>) -> Result<String> {
-    state.begin(Work::New(request.check()?)).await
-}
-
 /// Prepares everything and opens Strix in its own terminal window. The Fresta
 /// application does not run the analysis: from here the person uses Strix's CLI.
 #[tauri::command]
-pub async fn launch_strix(target: launcher::Target, state: State<'_, AppState>) -> Result<()> {
+pub async fn launch_strix(request: Request, state: State<'_, AppState>) -> Result<()> {
     state.require_no_setup()?;
-    if let Some(dollars) = target.budget_usd {
-        check_budget(dollars)?;
-    }
+    let request = request.check()?;
     let setup = prepare(
         state.settings().await?,
         state.distribution().await?,
         state.programs.relay.clone(),
     )
     .await?;
-    launcher::open(setup, &target).await
-}
-
-/// Continues with the target and authorization recorded when it was created.
-#[tauri::command]
-pub async fn resume_evaluation(id: String, state: State<'_, AppState>) -> Result<String> {
-    if !evaluations::show(&state.storage().await?, &id)
-        .await?
-        .can_resume
-    {
-        return Err(AppError::new(
-            ErrorCode::EvaluationFailed,
-            "Esta avaliação não pode ser retomada.",
-        )
-        .hint("Crie outra com o mesmo alvo."));
-    }
-    state.begin(Work::Resume(id)).await
-}
-
-#[tauri::command]
-pub fn stop_evaluation(state: State<'_, AppState>) {
-    state.evaluations.stop();
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Current {
-    live: Option<Live>,
-    wants_to_close: bool,
-}
-
-/// Cheap: answers from memory.
-#[tauri::command]
-pub fn current_evaluation(state: State<'_, AppState>) -> Current {
-    Current {
-        live: state.evaluations.current(),
-        wants_to_close: state.closing.load(Ordering::Relaxed),
-    }
+    launcher::open(setup, &request).await
 }
 
 /// Whether the person tried to close the window during an installation.
@@ -495,26 +413,15 @@ pub fn closing_requested(state: State<'_, AppState>) -> bool {
     state.closing.load(Ordering::Relaxed)
 }
 
-#[tauri::command]
-pub async fn list_evaluations(state: State<'_, AppState>) -> Result<Vec<Evaluation>> {
-    evaluations::list(&state.storage().await?).await
-}
-
-#[tauri::command]
-pub async fn show_evaluation(id: String, state: State<'_, AppState>) -> Result<Evaluation> {
-    evaluations::show(&state.storage().await?, &id).await
-}
-
-/// `true` stops the evaluation, waits for it to be saved and closes. An
-/// installation stops at its next download, never in the middle of an installer.
+/// `true` closes after the installation stops, which happens at its next
+/// download, never in the middle of an installer.
 #[tauri::command]
 pub async fn answer_close(close: bool, app: AppHandle, state: State<'_, AppState>) -> Result<()> {
     if !close {
         state.closing.store(false, Ordering::Relaxed);
         return Ok(());
     }
-    state.evaluations.stop();
-    while state.evaluations.current().is_some() || state.installer.is_running() {
+    while state.installer.is_running() {
         state.installer.cancel();
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     }
@@ -522,91 +429,9 @@ pub async fn answer_close(close: bool, app: AppHandle, state: State<'_, AppState
     Ok(())
 }
 
-#[tauri::command]
-pub async fn load_report(id: String, state: State<'_, AppState>) -> Result<Report> {
-    report::load(&state.storage().await?, &id).await
-}
-
-/// Only writes where the person chose in the Windows save dialog.
-/// Resolves to the path, or `None` when they gave up.
-#[tauri::command]
-pub async fn export_report(
-    id: String,
-    format: Format,
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> Result<Option<String>> {
-    let storage = state.storage().await?;
-    let content = report::export(&storage, &id, format).await?;
-    let target = evaluations::show(&storage, &id).await?.about.target;
-    let (kind, extension) = format.file_type();
-    let (answer, chosen) = tokio::sync::oneshot::channel();
-    let mut dialog = app.dialog().file();
-    // Windows ransomware protection blocks new programs in Documents and
-    // Desktop, with a misleading "file not found". Downloads is left open.
-    if let Ok(downloads) = app.path().download_dir() {
-        dialog = dialog.set_directory(downloads);
-    }
-    dialog
-        .set_file_name(report::file_name(&target, extension))
-        .add_filter(kind, &[extension])
-        .save_file(|path| {
-            let _ = answer.send(path);
-        });
-    let Some(path) = chosen
-        .await
-        .ok()
-        .flatten()
-        .and_then(|path| path.into_path().ok())
-    else {
-        return Ok(None);
-    };
-    std::fs::write(&path, content).map_err(|_| {
-        AppError::new(
-            ErrorCode::ExportFailed,
-            "O Windows não deixou salvar neste local.",
-        )
-        .hint("Escolha outra pasta e confira se o arquivo não está aberto.")
-    })?;
-    Ok(Some(path.display().to_string()))
-}
-
-#[tauri::command]
-pub async fn start_download(name: String, state: State<'_, AppState>) -> Result<()> {
-    let name = check_library_name(&name)?;
-    let ollama = Ollama::connect(state.settings().await?.endpoint).await?;
-    state.downloads.start(ollama, name)
-}
-
-#[tauri::command]
-pub fn cancel_download(state: State<'_, AppState>) {
-    state.downloads.cancel();
-}
-
-/// Cheap: answers from memory.
-#[tauri::command]
-pub fn current_download(state: State<'_, AppState>) -> Option<Download> {
-    state.downloads.current()
-}
-
-impl AppState {
-    /// Models cannot be loaded or removed under a running evaluation.
-    fn require_idle(&self) -> Result<()> {
-        if self.evaluations.current().is_some() {
-            return Err(AppError::new(
-                ErrorCode::Busy,
-                "Não é possível fazer isso durante uma avaliação.",
-            )
-            .hint("Espere ela terminar ou pare-a antes."));
-        }
-        Ok(())
-    }
-}
-
-/// Opens the model exactly as an evaluation would and asks for one tool call.
+/// Opens the model exactly as an analysis would and asks for one tool call.
 #[tauri::command]
 pub async fn try_model(name: String, state: State<'_, AppState>) -> Result<Trial> {
-    state.require_idle()?;
     let _turn = state
         .trying
         .try_lock()
@@ -619,7 +444,6 @@ pub async fn try_model(name: String, state: State<'_, AppState>) -> Result<Trial
 
 #[tauri::command]
 pub async fn remove_model(name: String, state: State<'_, AppState>) -> Result<SettingsView> {
-    state.require_idle()?;
     let endpoint = state.settings().await?.endpoint;
     Ollama::connect(endpoint.clone())
         .await?
@@ -667,16 +491,14 @@ pub async fn setup_overview(state: State<'_, AppState>) -> Result<Overview> {
 
 #[tauri::command]
 pub async fn start_setup(accepts_license: bool, state: State<'_, AppState>) -> Result<()> {
-    state.require_idle()?;
     state
         .installer
         .start(state.place().await?, accepts_license, None)
 }
 
-/// Replaces the Strix program. Evaluations and settings stay.
+/// Replaces the Strix program. Results and settings stay.
 #[tauri::command]
 pub async fn reinstall_strix(state: State<'_, AppState>) -> Result<()> {
-    state.require_idle()?;
     state
         .installer
         .start(state.place().await?, false, Some(Step::Strix))
@@ -695,7 +517,6 @@ pub fn current_setup(state: State<'_, AppState>) -> Option<Progress> {
 
 #[tauri::command]
 pub fn restart_windows(state: State<'_, AppState>) -> Result<()> {
-    state.require_idle()?;
     state.require_no_setup()?;
     setup::restart_windows()
 }
@@ -720,10 +541,9 @@ pub async fn created_environment(state: State<'_, AppState>) -> Result<Option<St
     Ok(state.place().await?.created())
 }
 
-/// Deletes that Ubuntu with every evaluation in it. The interface asks first.
+/// Deletes that Ubuntu with every result in it. The interface asks first.
 #[tauri::command]
 pub async fn remove_environment(state: State<'_, AppState>) -> Result<()> {
-    state.require_idle()?;
     state.require_no_setup()?;
     setup::remove_environment(&state.place().await?).await
 }
@@ -788,8 +608,7 @@ pub async fn save_external_key(key: String) -> Result<Hosted> {
 }
 
 #[tauri::command]
-pub fn remove_external_key(state: State<'_, AppState>) -> Result<()> {
-    state.require_idle()?;
+pub fn remove_external_key() -> Result<()> {
     credential::remove(EXTERNAL_KEY).map_err(vault)
 }
 

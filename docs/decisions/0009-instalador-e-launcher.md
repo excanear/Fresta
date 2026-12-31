@@ -27,6 +27,7 @@ O Fresta faz três coisas e para por aí:
 - Alvos do tipo pasta: o caminho do Windows é convertido para o caminho do WSL; o Strix monta a pasta no sandbox.
 - **IA local:** o Fresta abre o modelo antes, confere o contexto e a memória (decisão 4) e só então abre a janela. A ponte até o Ollama deste computador (decisão 3) roda dentro da janela, então a análise continua se o Fresta fechar.
 - O Strix usa uma pasta pessoal própria, `~/.local/share/fresta/home`, porque grava a chave e o endereço que recebe. A janela apaga esse arquivo a cada segundo e no fim. Os resultados ficam em `~/.local/share/fresta/runs`.
+- **Regras mantidas fora da interface:** a autorização, os endereços e as pastas aceitos (`crates/core/src/request.rs`), e a ordem ao Strix para testar só o alvo.
 - A janela é o Terminal do Windows quando existe, com recuo para o console padrão.
 
 **O que sai**

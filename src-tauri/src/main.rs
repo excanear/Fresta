@@ -22,7 +22,7 @@ fn bring_forward(app: &AppHandle) {
 
 fn main() {
     tauri::Builder::default()
-        // A second copy would compete for the same evaluation, so it only
+        // A second copy would compete for the same installation, so it only
         // brings the first one forward. This plugin must come first.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             bring_forward(app);
@@ -60,20 +60,9 @@ fn main() {
             commands::start_docker,
             commands::start_ollama,
             commands::choose_folder,
-            commands::start_evaluation,
             commands::launch_strix,
-            commands::resume_evaluation,
-            commands::stop_evaluation,
-            commands::current_evaluation,
             commands::closing_requested,
-            commands::list_evaluations,
-            commands::show_evaluation,
             commands::answer_close,
-            commands::load_report,
-            commands::export_report,
-            commands::start_download,
-            commands::cancel_download,
-            commands::current_download,
             commands::try_model,
             commands::remove_model,
             commands::setup_overview,
@@ -93,7 +82,7 @@ fn main() {
             commands::select_external_model,
             commands::set_budget,
         ])
-        // Closing would stop an evaluation or installation, so the interface asks first.
+        // Closing would stop an installation, so the interface asks first.
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event
                 && window.state::<AppState>().ask_before_closing()
@@ -127,6 +116,6 @@ mod tests {
                 "{name} is missing from capabilities/main.json"
             );
         }
-        assert!(found > 40);
+        assert!(found > 30);
     }
 }

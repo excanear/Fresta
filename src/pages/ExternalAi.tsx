@@ -107,7 +107,7 @@ function ModelChoice({ hosted: { models, freeRequests }, chosen, acceptsFree, bu
         {pending && (
           <div className="mt-4 border-l-4 border-amber bg-perch px-4 py-3">
             <p>Modelos gratuitos podem guardar e usar para treino o que o Strix enviar. Use só com código público ou de teste, nunca com senhas, dados de clientes ou código privado.</p>
-            <p className="mt-2">O OpenRouter limita os pedidos por dia, e uma avaliação usa muitos. Se eles acabarem, ela para e pode ser retomada depois.</p>
+            <p className="mt-2">O OpenRouter limita os pedidos por dia, e uma análise usa muitos. Se eles acabarem, ela para e pode ser retomada depois.</p>
             <Button primary className="mt-4" disabled={busy} onClick={() => select(pending, true)}>Entendi, usar o gratuito</Button>
           </div>
         )}
@@ -129,12 +129,12 @@ function Budget({ value, busy, save }: { value: number; busy: boolean; save: (va
     <section>
       <h2>Limite de gasto</h2>
       <form onSubmit={send} className="mt-3">
-        <label htmlFor="budget" className="block font-medium">Máximo por avaliação, em dólares</label>
+        <label htmlFor="budget" className="block font-medium">Máximo por análise, em dólares</label>
         <div className="mt-1.5 flex gap-3">
           <input id="budget" type="number" required min={1} max={1000} step={1} value={text} onChange={(event) => setText(event.target.value)} aria-describedby="budget-help" className="h-10 w-28 rounded-md border border-line bg-perch px-3 tabular-nums" />
           <Button type="submit" disabled={busy || text === String(value)}>Salvar</Button>
         </div>
-        <p id="budget-help" className="mt-2 max-w-[65ch] text-mist">Ao chegar no limite, o Strix para e salva o progresso. O gasto pode passar um pouco, porque os pedidos já enviados terminam. Retomar libera mais uma vez este valor.</p>
+        <p id="budget-help" className="mt-2 max-w-[65ch] text-mist">Ao chegar no limite, o Strix para e salva o progresso. O gasto pode passar um pouco, porque os pedidos já enviados terminam. Você pode mudar o valor em cada análise.</p>
       </form>
     </section>
   );

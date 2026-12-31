@@ -62,11 +62,11 @@ function Uninstall() {
       <p className="mt-2 max-w-[65ch] text-mist">Remova o Fresta Intelligence em Aplicativos, nas Configurações do Windows. Docker Desktop e Ollama aparecem na mesma lista e continuam instalados, porque outros programas podem usá-los. Se você salvou uma chave do OpenRouter, remova-a antes em Modelos de IA.</p>
       {name && (
         <>
-          <p className="mt-3 max-w-[65ch]">O aplicativo criou o {name}, onde ficam o Strix e todas as avaliações. O Windows não o remove junto com o aplicativo, então apague-o aqui antes de desinstalar.</p>
+          <p className="mt-3 max-w-[65ch]">O aplicativo criou o {name}, onde ficam o Strix e todos os resultados. O Windows não o remove junto com o aplicativo, então apague-o aqui antes de desinstalar.</p>
           <Button className="mt-4" disabled={busy} onClick={() => setAsking(true)}>{busy ? "Apagando…" : `Apagar o ${name}`}</Button>
         </>
       )}
-      <p role="status" className="mt-3">{removed && "O Ubuntu e as avaliações foram apagados."}</p>
+      <p role="status" className="mt-3">{removed && "O Ubuntu e os resultados foram apagados."}</p>
       {error && <ErrorNote error={error} />}
       {asking && name && <RemoveDialog name={name} close={() => setAsking(false)} confirm={() => void remove()} />}
     </section>
@@ -79,7 +79,7 @@ function RemoveDialog({ name, close, confirm }: { name: string; close: () => voi
   return (
     <dialog ref={dialog} aria-labelledby="environment-title" onCancel={(event) => { event.preventDefault(); close(); }} className="m-auto max-w-md rounded-lg border border-line bg-perch p-6 text-bone backdrop:bg-night/80">
       <h2 id="environment-title">Apagar o {name}?</h2>
-      <p className="mt-2 text-mist">Todas as avaliações, relatórios e qualquer outro arquivo guardado nele serão apagados. Não dá para desfazer. Exporte antes o que quiser manter.</p>
+      <p className="mt-2 text-mist">Todos os resultados, relatórios e qualquer outro arquivo guardado nele serão apagados. Não dá para desfazer. Copie antes o que quiser manter.</p>
       <div className="mt-5 flex flex-wrap justify-end gap-3">
         <Button autoFocus onClick={close}>Manter</Button>
         <Button primary onClick={confirm}>Apagar tudo</Button>

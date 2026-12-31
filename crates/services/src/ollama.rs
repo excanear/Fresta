@@ -1,6 +1,5 @@
 //! Ollama: a read-only client, plus starting the copy on this computer.
 
-use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -21,9 +20,6 @@ const LOAD_LIMIT: Duration = Duration::from_secs(15 * 60);
 /// More context means longer work between summaries, but also more memory.
 const PREFERRED_CONTEXT: u64 = 131_072;
 const REMOVE_LIMIT: Duration = Duration::from_secs(60);
-const PULL_LIMIT: Duration = Duration::from_secs(48 * 60 * 60);
-/// Checking a finished download is silent for a while on slow disks.
-const PULL_SILENCE: Duration = Duration::from_secs(10 * 60);
 const MAX_RESPONSE_BYTES: usize = 32 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize)]
@@ -74,17 +70,6 @@ struct Loaded {
     size: u64,
     #[serde(default)]
     size_vram: u64,
-}
-
-#[derive(Deserialize)]
-#[serde(default)]
-#[derive(Default)]
-struct PullEvent {
-    status: String,
-    digest: Option<String>,
-    total: u64,
-    completed: u64,
-    error: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -296,50 +281,6 @@ impl Ollama {
             .await;
     }
 
-    /// Downloads from the public library, reporting (done, total) bytes.
-    /// Dropping the future cancels it; Ollama continues from there next time.
-    pub async fn pull(&self, name: &str, mut report: impl FnMut(u64, u64)) -> Result<()> {
-        let mut response = self
-            .client
-            .post(self.endpoint.api("/api/pull"))
-            .timeout(PULL_LIMIT)
-            .json(&json!({ "model": name }))
-            .send()
-            .await
-            .map_err(|e| self.transport(&e))?;
-        if !response.status().is_success() {
-            return Err(pull_error(""));
-        }
-        let mut layers: HashMap<String, (u64, u64)> = HashMap::new();
-        let mut pending = Vec::new();
-        loop {
-            let chunk = tokio::time::timeout(PULL_SILENCE, response.chunk())
-                .await
-                .map_err(|_| pull_error(""))?
-                .map_err(|_| pull_error(""))?
-                .ok_or_else(|| pull_error(""))?;
-            pending.extend_from_slice(&chunk);
-            if pending.len() > MAX_RESPONSE_BYTES {
-                return Err(unexpected());
-            }
-            while let Some(end) = pending.iter().position(|byte| *byte == b'\n') {
-                let line: Vec<u8> = pending.drain(..=end).collect();
-                let event: PullEvent = serde_json::from_slice(&line).map_err(|_| unexpected())?;
-                if let Some(error) = event.error {
-                    return Err(pull_error(&error));
-                }
-                if event.status == "success" {
-                    return Ok(());
-                }
-                if let Some(digest) = event.digest {
-                    layers.insert(digest, (event.completed, event.total));
-                    let sum = |pick: fn(&(u64, u64)) -> u64| layers.values().map(pick).sum();
-                    report(sum(|layer| layer.0), sum(|layer| layer.1));
-                }
-            }
-        }
-    }
-
     /// Deletes the model from the machine where Ollama runs.
     pub async fn remove(&self, name: &str) -> Result<()> {
         let request = self
@@ -539,33 +480,6 @@ async fn network_address() -> Option<IpAddr> {
     (!ip.is_loopback() && !ip.is_unspecified()).then_some(ip)
 }
 
-fn pull_error(detail: &str) -> AppError {
-    let detail = detail.to_lowercase();
-    if detail.contains("file does not exist") {
-        return AppError::new(
-            ErrorCode::ModelNotFound,
-            "Este modelo não existe no catálogo do Ollama.",
-        )
-        .hint("Confira o nome em ollama.com.");
-    }
-    if detail.contains("newer version") {
-        return AppError::new(
-            ErrorCode::DownloadFailed,
-            "Este modelo exige uma versão mais nova do Ollama.",
-        )
-        .hint("Atualize o Ollama e tente de novo.");
-    }
-    if detail.contains("no space") || detail.contains("not enough space") {
-        return AppError::new(
-            ErrorCode::DownloadFailed,
-            "Faltou espaço em disco na máquina do Ollama.",
-        )
-        .hint("Libere espaço e tente de novo. O download continua de onde parou.");
-    }
-    AppError::new(ErrorCode::DownloadFailed, "O download não terminou.")
-        .hint("Confira a internet da máquina do Ollama e tente de novo. O download continua de onde parou.")
-}
-
 fn unexpected() -> AppError {
     AppError::new(
         ErrorCode::UnexpectedResponse,
@@ -715,40 +629,6 @@ pub(crate) mod tests {
         );
         let client = Ollama::connect(serve(tight).await).await.unwrap();
         assert_eq!(client.load(&model).await.unwrap(), 98_304);
-    }
-
-    #[tokio::test]
-    async fn a_download_counts_only_after_ollama_confirms_it() {
-        fn lines(path: &str, body: &str) -> (u16, String) {
-            assert_eq!(path, "/api/pull");
-            let layer = |digest: &str, done: u64| {
-                json!({"status": "pulling", "digest": digest, "total": 100, "completed": done})
-                    .to_string()
-            };
-            let end = if body.contains("bom") {
-                json!({"status": "success"})
-            } else if body.contains("cortado") {
-                json!({"status": "verifying"})
-            } else {
-                json!({"error": "pull model manifest: file does not exist"})
-            };
-            let first = json!({"status": "pulling manifest"});
-            (
-                200,
-                format!("{first}\n{}\n{}\n{end}\n", layer("a", 100), layer("b", 50)),
-            )
-        }
-        let client = Ollama::connect(serve(lines).await).await.unwrap();
-        let mut last = (0, 0);
-        client
-            .pull("bom:1", |done, total| last = (done, total))
-            .await
-            .unwrap();
-        assert_eq!(last, (150, 200));
-        let cut = client.pull("cortado:1", |_, _| ()).await.unwrap_err();
-        assert_eq!(cut.code, ErrorCode::DownloadFailed);
-        let missing = client.pull("nada:1", |_, _| ()).await.unwrap_err();
-        assert_eq!(missing.code, ErrorCode::ModelNotFound);
     }
 
     /// Run with `cargo test -- --ignored` on a computer whose Ollama has this model.

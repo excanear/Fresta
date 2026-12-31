@@ -21,7 +21,7 @@ Use um computador x64 com Windows 10 22H2 ou Windows 11 23H2 ou mais novo, 8 GB 
 5. Na pergunta de administrador, escolha Não. Deve aparecer uma explicação. Clique em Continuar e escolha Sim.
 6. Clique em Reiniciar agora. Depois de entrar no Windows, o aplicativo deve abrir sozinho.
 7. Clique em Instalar de novo e espere o fim. O título deve virar "Tudo instalado".
-8. Em Modelos de IA, baixe e teste um modelo, se a máquina aguentar.
+8. Em Modelos de IA, configure o OpenRouter ou teste um modelo do Ollama. Depois abra o Strix em Analisar.
 9. Em Configurações, apague o Ubuntu criado pelo aplicativo.
 10. Desinstale o Fresta Intelligence pelas Configurações do Windows. O atalho e a pasta em Arquivos de Programas devem sumir.
 

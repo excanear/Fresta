@@ -1,22 +1,23 @@
-//! What an evaluation is: its target, its depth and how it ended.
+//! What the person asks Strix to analyze, and the rules it must pass.
 
 use std::path::{Component, Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use url::Url;
 
 use crate::error::{AppError, ErrorCode, Result};
+use crate::external::check_budget;
 
 const MAX_NOTES: usize = 4_000;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TargetKind {
     Web,
     Folder,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Mode {
     Quick,
@@ -35,6 +36,9 @@ pub struct Request {
     pub notes: String,
     /// The person confirmed they may test this target.
     pub authorized: bool,
+    /// US dollars. `None` leaves the spending to Strix; free and local AI ignore it.
+    #[serde(default)]
+    pub budget_usd: Option<u32>,
 }
 
 impl Request {
@@ -46,6 +50,7 @@ impl Request {
                 "Confirme que você tem autorização para testar este alvo.",
             ));
         }
+        self.budget_usd = self.budget_usd.map(check_budget).transpose()?;
         self.notes = self.notes.trim().to_owned();
         if self.notes.chars().count() > MAX_NOTES || self.notes.contains('\0') {
             return Err(invalid("As orientações podem ter até 4.000 caracteres."));
@@ -87,8 +92,8 @@ fn web_address(text: &str) -> Result<String> {
     Ok(url.to_string())
 }
 
-/// The evaluation works on a copy, so these limits keep credentials and whole
-/// disks from being copied next to an agent that runs commands.
+/// Strix receives the folder itself, writable, so these limits keep credentials
+/// and whole disks away from an agent that runs commands.
 fn folder(text: &str) -> Result<PathBuf> {
     let path = Path::new(text)
         .canonicalize()
@@ -148,60 +153,6 @@ fn folder(text: &str) -> Result<PathBuf> {
     Ok(plain)
 }
 
-/// Sixteen hexadecimal digits. Also a directory name inside Ubuntu.
-pub fn check_id(id: &str) -> Result<()> {
-    if id.len() == 16 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
-        Ok(())
-    } else {
-        Err(AppError::new(
-            ErrorCode::UnknownEvaluation,
-            "Esta avaliação não existe.",
-        ))
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum State {
-    Running,
-    Completed,
-    /// The person stopped it.
-    Stopped,
-    /// The application or the computer went away in the middle.
-    Interrupted,
-    Failed,
-}
-
-/// Facts read from disk. Strix's own status is not enough: a killed run keeps
-/// saying `running` forever.
-#[derive(Debug, Clone, Default)]
-pub struct Facts<'a> {
-    pub supervised: bool,
-    pub strix_status: &'a str,
-    pub ended: bool,
-    pub stopped: bool,
-    pub has_snapshot: bool,
-}
-
-pub fn state(facts: &Facts) -> State {
-    match facts {
-        Facts {
-            supervised: true, ..
-        } => State::Running,
-        Facts {
-            strix_status: "completed",
-            ..
-        } => State::Completed,
-        Facts { stopped: true, .. } => State::Stopped,
-        Facts { ended: false, .. } => State::Interrupted,
-        _ => State::Failed,
-    }
-}
-
-pub fn can_resume(facts: &Facts) -> bool {
-    facts.has_snapshot && !matches!(state(facts), State::Running | State::Completed)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -213,6 +164,7 @@ mod tests {
             mode: Mode::Quick,
             notes: String::new(),
             authorized: true,
+            budget_usd: None,
         }
     }
 
@@ -260,45 +212,5 @@ mod tests {
         let project = env!("CARGO_MANIFEST_DIR");
         let checked = request(TargetKind::Folder, project).check().unwrap();
         assert!(!checked.target.starts_with(r"\\"));
-    }
-
-    #[test]
-    fn a_dead_run_is_never_shown_as_running() {
-        let killed = Facts {
-            strix_status: "running",
-            has_snapshot: true,
-            ..Default::default()
-        };
-        assert_eq!(state(&killed), State::Interrupted);
-        assert!(can_resume(&killed));
-        let failed = Facts {
-            ended: true,
-            ..killed.clone()
-        };
-        assert_eq!(state(&failed), State::Failed);
-        let stopped = Facts {
-            stopped: true,
-            ..failed
-        };
-        assert_eq!(state(&stopped), State::Stopped);
-        let done = Facts {
-            strix_status: "completed",
-            ..stopped
-        };
-        assert_eq!(state(&done), State::Completed);
-        assert!(!can_resume(&done));
-    }
-
-    #[test]
-    fn ids_cannot_leave_their_directory() {
-        assert!(check_id("0123456789abcdef").is_ok());
-        for id in [
-            "",
-            "../../etc/passwd",
-            "0123456789ABCDEF",
-            "0123456789abcde/",
-        ] {
-            assert!(check_id(id).is_err());
-        }
     }
 }

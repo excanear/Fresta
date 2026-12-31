@@ -2,8 +2,6 @@
 
 use serde::Serialize;
 
-use crate::error::{AppError, ErrorCode, Result};
-
 /// Strix 1.8.1 opens with a request of about 54,000 tokens (measured). What is
 /// left must hold the work itself, a summary of older work and the reply.
 pub const MIN_CONTEXT_TOKENS: u64 = 98_304;
@@ -31,33 +29,6 @@ pub struct Assessment {
     /// Why it cannot be used. Empty when `usable`.
     pub blockers: Vec<String>,
     pub warnings: Vec<String>,
-}
-
-/// Accepts names from the public Ollama library, such as `qwen3:30b` or
-/// `someone/model:tag`. A registry host would send the request elsewhere.
-pub fn check_library_name(text: &str) -> Result<String> {
-    let name = text.trim();
-    let (path, tag) = name.split_once(':').unwrap_or((name, "latest"));
-    let word = |part: &str| {
-        part.starts_with(|c: char| c.is_ascii_alphanumeric())
-            && part
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
-    };
-    if name.len() > 200 || path.split('/').count() > 2 || !path.split('/').all(word) || !word(tag) {
-        return Err(AppError::new(
-            ErrorCode::InvalidModelName,
-            "Este nome de modelo não é válido.",
-        )
-        .hint("Use o nome que aparece em ollama.com, por exemplo qwen3:30b."));
-    }
-    if tag.ends_with("cloud") {
-        return Err(AppError::new(
-            ErrorCode::InvalidModelName,
-            "Este modelo roda na nuvem do Ollama, não na sua máquina.",
-        ));
-    }
-    Ok(format!("{path}:{tag}"))
 }
 
 pub fn assess(model: ModelFacts) -> Assessment {
@@ -151,24 +122,6 @@ mod tests {
         ];
         for case in cases {
             assert_eq!(assess(case).blockers.len(), 1);
-        }
-    }
-
-    #[test]
-    fn only_library_names_can_be_downloaded() {
-        assert_eq!(check_library_name(" qwen3 ").unwrap(), "qwen3:latest");
-        assert!(check_library_name("alguem/modelo-1.5:30b-q4_K_M").is_ok());
-        for name in [
-            "",
-            ":30b",
-            "qwen3:",
-            "../x",
-            "10.0.0.5/a/b:1",
-            "http://x/y",
-            "a b",
-            "qwen3-coder:480b-cloud",
-        ] {
-            assert!(check_library_name(name).is_err(), "{name}");
         }
     }
 

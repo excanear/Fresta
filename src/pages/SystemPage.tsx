@@ -70,7 +70,7 @@ function Repair({ setup, open }: { setup: Setup; open: (page: PageId) => void })
   return (
     <section>
       <h2>Reparar</h2>
-      <p className="mt-2 max-w-[65ch] text-mist">O assistente encontra e instala o que falta. Reinstalar o Strix troca só o programa e mantém avaliações e configurações.</p>
+      <p className="mt-2 max-w-[65ch] text-mist">O assistente encontra e instala o que falta. Reinstalar o Strix troca só o programa e mantém resultados e configurações.</p>
       <div className="mt-4 flex flex-wrap gap-3">
         <Button onClick={() => open("setup")}>Abrir o assistente</Button>
         <Button disabled={setup.running} onClick={() => void reinstall()}>Reinstalar o Strix</Button>
