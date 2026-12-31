@@ -6,6 +6,7 @@ pub mod docker;
 pub mod download;
 pub mod evaluations;
 pub mod fetch;
+pub mod launcher;
 pub mod ollama;
 pub mod openrouter;
 pub mod report;

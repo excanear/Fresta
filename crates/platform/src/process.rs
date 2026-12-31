@@ -46,6 +46,23 @@ pub fn powershell(script: &'static str) -> Command {
     command
 }
 
+/// Opens a program in its own new console window and lets it outlive this one,
+/// so the user can interact with it. Values travel in the environment; nothing
+/// goes through a shell and the program is an absolute path.
+pub fn open_console(
+    program: &Path,
+    arguments: &[&str],
+    environment: &[(&str, &OsStr)],
+) -> io::Result<()> {
+    const CREATE_NEW_CONSOLE: u32 = 0x0000_0010;
+    std::process::Command::new(program)
+        .args(arguments)
+        .envs(environment.iter().copied())
+        .creation_flags(CREATE_NEW_CONSOLE)
+        .spawn()
+        .map(drop)
+}
+
 /// Runs to the end or fails with `TimedOut`, killing the program.
 pub async fn run(mut command: Command, limit: Duration) -> io::Result<Finished> {
     let output = tokio::time::timeout(limit, command.output())
