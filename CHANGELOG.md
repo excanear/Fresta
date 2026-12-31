@@ -17,4 +17,4 @@ Primeira versão estável.
 - O assistente liga o acesso do Ubuntu ao Docker, que vem desligado em instalações novas. Na beta 1, a instalação parava no fim por causa disso.
 - Uma nova tentativa confere a ligação entre o Docker e o Ubuntu, em vez de só dizer "Tudo instalado".
 
-As betas 0.1.0 e 0.1.1 foram retiradas da página. Quem usa uma delas pode atualizar pelo instalador da 1.0.0.
+A 1.0.0 e as betas 0.1.0 e 0.1.1 foram retiradas da página. Quem usa uma delas pode atualizar pelo instalador mais novo.

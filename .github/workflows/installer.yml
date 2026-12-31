@@ -26,7 +26,7 @@ jobs:
           }
           $folder = "$env:ProgramFiles\Fresta Intelligence"
           # Over the published version, as someone who updates does.
-          Invoke-WebRequest 'https://github.com/excanear/Fresta/releases/download/v1.0.0/Fresta-Intelligence-x64.msi' -OutFile "$env:RUNNER_TEMP\old.msi"
+          Invoke-WebRequest 'https://github.com/excanear/Fresta/releases/download/v1.0.1/Fresta-Intelligence-x64.msi' -OutFile "$env:RUNNER_TEMP\old.msi"
           Invoke-Msi '/i' "$env:RUNNER_TEMP\old.msi"
           Invoke-Msi '/i'
           $installed = @(Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -eq 'Fresta Intelligence')
