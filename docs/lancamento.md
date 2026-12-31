@@ -30,6 +30,9 @@ Se algo falhar, anote o número do passo e a mensagem, e tire uma foto da tela.
 Depois de desinstalar, ficam as preferências em `%APPDATA%\br.frestaintelligence.windows` e o cache em `%LOCALAPPDATA%\br.frestaintelligence.windows`.
 
 ## Publicar uma versão
-1. Mude a versão em `Cargo.toml` e `package.json`.
-2. Crie e envie uma etiqueta, como `v0.1.0-beta.1`. O GitHub compila o MSI, instala, abre e remove o aplicativo, e cria um rascunho de pré-lançamento com o MSI e a soma SHA-256.
-3. Confira o rascunho e publique.
+O código fica neste repositório privado. O público, `excanear/Fresta`, tem só o instalador e a documentação de `publico/`.
+
+1. Mude a versão em `Cargo.toml` e `package.json`, e revise `publico/`.
+2. Rode o fluxo **Installer** no GitHub. Ele compila o MSI, instala, abre e remove o aplicativo em um Windows do GitHub.
+3. Baixe o resultado, confira a soma SHA-256 e publique os dois arquivos em um lançamento de `excanear/Fresta`, com `publico/notas-da-versao.md`.
+4. Copie `publico/README.md` e `LICENSE.txt` para `excanear/Fresta`. Use o e-mail anônimo do GitHub nos commits de lá.

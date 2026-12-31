@@ -4,7 +4,7 @@ Copyright (c) 2026 excanear (https://github.com/excanear). Todos os direitos res
 
 1. Permissão. Você pode instalar e usar o Fresta Intelligence, sem custo, nos seus computadores ou nos da sua organização.
 
-2. Limites. Sem autorização por escrito do titular, você não pode vender, alugar, redistribuir, modificar ou criar obras derivadas do Fresta Intelligence, nem remover seus avisos. A publicação do código-fonte serve para consulta e não concede outros direitos. Estes limites não afastam direitos que a lei garante a você, nem os que os termos do GitHub concedem aos usuários da plataforma.
+2. Limites. Sem autorização por escrito do titular, você não pode vender, alugar, redistribuir, modificar ou criar obras derivadas do Fresta Intelligence, nem remover seus avisos. O código-fonte não faz parte desta licença. Estes limites não afastam direitos que a lei garante a você.
 
 3. Uso autorizado. Use o aplicativo só em sistemas seus ou com autorização de quem responde por eles. Você é responsável pelos alvos que escolhe e pelos efeitos dos testes.
 
