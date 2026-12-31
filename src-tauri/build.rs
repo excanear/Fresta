@@ -15,6 +15,8 @@ const COMMANDS: &[&str] = &[
     "start_docker",
     "start_ollama",
     "choose_folder",
+    "launch_strix",
+    "closing_requested",
     "start_evaluation",
     "resume_evaluation",
     "stop_evaluation",

@@ -439,42 +439,17 @@ pub async fn start_evaluation(request: Request, state: State<'_, AppState>) -> R
 /// application does not run the analysis: from here the person uses Strix's CLI.
 #[tauri::command]
 pub async fn launch_strix(target: launcher::Target, state: State<'_, AppState>) -> Result<()> {
-    let not_ready = |message: &str| {
-        AppError::new(ErrorCode::NotReady, message).hint("Abra Sistema e verifique os componentes.")
-    };
-    let settings = state.settings().await?;
-    if settings.provider != Provider::OpenRouter {
-        return Err(AppError::new(ErrorCode::NotReady, "A IA externa não está configurada.")
-            .hint("Abra Modelos de IA, escolha o OpenRouter e salve a chave."));
-    }
+    state.require_no_setup()?;
     if let Some(dollars) = target.budget_usd {
         check_budget(dollars)?;
     }
-    let distribution = state
-        .distribution()
-        .await?
-        .ok_or_else(|| not_ready("O Ubuntu não está pronto."))?;
-    let contents = wsl::inspect(&distribution)
-        .await
-        .map_err(|_| not_ready("O Ubuntu não iniciou."))?;
-    let strix = contents
-        .strix
-        .ok_or_else(|| not_ready("O Strix não está instalado."))?
-        .path;
-    let docker = docker::check(Some(&distribution)).await;
-    if docker.state != CheckState::Ready {
-        return Err(not_ready(&docker.detail));
-    }
-    let model_id = settings.external_model.ok_or_else(|| {
-        AppError::new(ErrorCode::NotReady, "Nenhum modelo de IA foi escolhido.")
-            .hint("Escolha um em Modelos de IA.")
-    })?;
-    let client = external()?;
-    let model = client.require_usable(&model_id).await?;
-    launcher::open(&distribution, &strix, &target, &model, client.key()).map_err(|_| {
-        AppError::new(ErrorCode::StartFailed, "Não foi possível abrir o Strix.")
-            .hint("Tente de novo. Se persistir, reinicie o computador.")
-    })
+    let setup = prepare(
+        state.settings().await?,
+        state.distribution().await?,
+        state.programs.relay.clone(),
+    )
+    .await?;
+    launcher::open(setup, &target).await
 }
 
 /// Continues with the target and authorization recorded when it was created.

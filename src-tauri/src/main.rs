@@ -105,3 +105,28 @@ fn main() {
         .run(tauri::generate_context!())
         .expect("failed to start Fresta Intelligence");
 }
+
+#[cfg(test)]
+mod tests {
+    /// A command left out of either list compiles, and then fails only when used.
+    #[test]
+    fn every_command_is_allowed() {
+        let commands = include_str!("main.rs")
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("commands::")?.strip_suffix(','));
+        let mut found = 0;
+        for name in commands {
+            found += 1;
+            let permission = format!("\"allow-{}\"", name.replace('_', "-"));
+            assert!(
+                include_str!("../build.rs").contains(&format!("\"{name}\"")),
+                "{name} is missing from build.rs"
+            );
+            assert!(
+                include_str!("../capabilities/main.json").contains(&permission),
+                "{name} is missing from capabilities/main.json"
+            );
+        }
+        assert!(found > 40);
+    }
+}

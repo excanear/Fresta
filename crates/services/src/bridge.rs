@@ -16,8 +16,8 @@ use tokio::process::Child;
 
 use crate::wsl;
 
-/// Ends when its standard input closes, so it cannot outlive the application.
-const LISTEN: &str = r#"
+/// Ends when its standard input closes, so it cannot outlive whoever opened it.
+pub(crate) const LISTEN: &str = r#"
 import os, socket, subprocess, sys, threading
 relay = subprocess.check_output(["wslpath", "-u", sys.argv[1]], text=True).strip()
 if not os.path.isfile(relay):

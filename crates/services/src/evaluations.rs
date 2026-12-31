@@ -23,20 +23,17 @@ use tokio::process::Child;
 use tokio::sync::{oneshot, watch};
 
 use crate::bridge::Bridge;
+use crate::launcher::{environment, hosted_environment};
 use crate::ollama::Ollama;
 use crate::wsl;
 
 const SCRIPT: &str = include_str!("evaluations.py");
 const READ_LIMIT: Duration = Duration::from_secs(60);
 /// Ubuntu, Docker and Strix's sandbox still have to grow after the start.
-const MEMORY_TO_START: u64 = 2 << 30;
+pub(crate) const MEMORY_TO_START: u64 = 2 << 30;
 const MEMORY_TO_CONTINUE: u64 = 600 << 20;
 const MEMORY_INTERVAL: Duration = Duration::from_secs(5);
 const AI_INTERVAL: Duration = Duration::from_secs(10);
-/// Recent messages Strix keeps word for word when it summarizes older ones.
-const KEEP_TOKENS: u64 = 2_000;
-/// Hosted models take far more, but every request pays for all of it again.
-const HOSTED_CONTEXT: u64 = 200_000;
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -458,7 +455,7 @@ async fn memory_exhausted(free: impl Fn() -> Option<u64>) {
     }
 }
 
-fn little_memory(free: u64) -> AppError {
+pub(crate) fn little_memory(free: u64) -> AppError {
     AppError::new(
         ErrorCode::ModelLoadFailed,
         format!(
@@ -535,60 +532,6 @@ fn job(
         "about": about,
         "environment": environment,
     })
-}
-
-/// Verified against Strix 1.8.1; see `docs/decisions/0004-contexto-da-ia.md`.
-fn environment(model: &str, url: &str, context: u64) -> BTreeMap<&'static str, String> {
-    BTreeMap::from([
-        ("STRIX_LLM", format!("ollama/{model}")),
-        ("LLM_API_BASE", url.into()),
-        // `options` reaches Ollama; `num_ctx` on its own would be ignored.
-        // Without `truncate: false` Ollama cuts the prompt and says nothing.
-        (
-            "LLM_EXTRA_BODY",
-            json!({ "options": { "num_ctx": context }, "truncate": false }).to_string(),
-        ),
-        ("STRIX_CONTEXT_FALLBACK_TOKENS", context.to_string()),
-        // Strix undercounts, so every retry after a refusal must summarize.
-        (
-            "STRIX_CONTEXT_BUFFER_TOKENS",
-            (context - KEEP_TOKENS).to_string(),
-        ),
-        ("STRIX_CONTEXT_KEEP_TOKENS", KEEP_TOKENS.to_string()),
-        ("STRIX_TOOL_OUTPUT_MAX_TOKENS", "4000".into()),
-        // Local models are slow: minutes may pass before the first word.
-        ("LLM_PREFLIGHT_TIMEOUT", "900".into()),
-        ("LLM_TIMEOUT", "7200".into()),
-        ("LLM_STREAM_FIRST_EVENT_TIMEOUT", "3600".into()),
-        ("LLM_STREAM_IDLE_TIMEOUT", "1800".into()),
-        ("LLM_STREAM_TOTAL_TIMEOUT", "7200".into()),
-        ("STRIX_TELEMETRY", "0".into()),
-        ("STRIX_NO_UPDATE_CHECK", "1".into()),
-    ])
-}
-
-/// The key reaches the supervisor by its input, never on a command line.
-fn hosted_environment(model: &HostedModel, key: &str) -> BTreeMap<&'static str, String> {
-    BTreeMap::from([
-        ("STRIX_LLM", format!("openrouter/{}", model.id)),
-        ("LLM_API_KEY", key.into()),
-        // Only providers that promise not to keep the data for training.
-        // Free models rarely promise it, and the person accepted that apart.
-        (
-            "LLM_EXTRA_BODY",
-            json!({ "provider": { "data_collection": if model.free { "allow" } else { "deny" } } })
-                .to_string(),
-        ),
-        (
-            "STRIX_CONTEXT_FALLBACK_TOKENS",
-            model.context_tokens.min(HOSTED_CONTEXT).to_string(),
-        ),
-        // Keeps each agent on one provider, whose cache makes it cheaper.
-        ("STRIX_OPENROUTER_STICKY_SESSIONS", "1".into()),
-        ("LLM_PREFLIGHT_TIMEOUT", "120".into()),
-        ("STRIX_TELEMETRY", "0".into()),
-        ("STRIX_NO_UPDATE_CHECK", "1".into()),
-    ])
 }
 
 #[derive(Deserialize)]

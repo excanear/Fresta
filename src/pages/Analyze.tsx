@@ -21,7 +21,9 @@ export function Analyze({ ready, settings, openDashboard }: { ready: boolean; se
   const [error, setError] = useState<AppError | null>(null);
 
   const target = (folder ? path : address).trim();
-  const free = settings?.externalModel?.endsWith(":free") ?? false;
+  const local = settings?.provider === "ollama";
+  const free = !local && (settings?.externalModel?.endsWith(":free") ?? false);
+  const paid = !local && !free;
 
   const pick = async () => {
     setError(null);
@@ -38,7 +40,7 @@ export function Analyze({ ready, settings, openDashboard }: { ready: boolean; se
     setBusy(true);
     setError(null);
     try {
-      await api.launchStrix({ folder, target, mode, instruction: instruction.trim(), budgetUsd: free || !budget ? null : Number(budget) });
+      await api.launchStrix({ folder, target, mode, instruction: instruction.trim(), budgetUsd: paid && budget ? Number(budget) : null });
       setOpened(true);
     } catch (reason) {
       setError(toAppError(reason));
@@ -101,7 +103,7 @@ export function Analyze({ ready, settings, openDashboard }: { ready: boolean; se
             <textarea id="instruction" rows={4} maxLength={4000} value={instruction} onChange={(event) => setInstruction(event.target.value)} aria-describedby="instruction-help" className={`${field} resize-y py-2`} />
             <p id="instruction-help" className="mt-2 text-mist">Por exemplo, focar em certas falhas, credenciais de teste ou áreas que não devem ser tocadas.</p>
           </div>
-          {!free && (
+          {paid && (
             <div className="max-w-xl">
               <label htmlFor="budget" className="text-lg font-semibold">Limite de gasto (opcional)</label>
               <div className="mt-1.5 flex items-center gap-2">
@@ -113,7 +115,8 @@ export function Analyze({ ready, settings, openDashboard }: { ready: boolean; se
           )}
           <div className="max-w-[70ch] border-t border-line pt-6">
             <p>O Strix executa ataques reais contra o alvo e pode alterar dados. Ele recebe a ordem de testar só este alvo, mas o aplicativo não bloqueia o acesso dele à rede.</p>
-            {settings?.externalModel && <p className="mt-3">O que o Strix ler do alvo será enviado ao OpenRouter ({settings.externalModel}). {free ? "Como o modelo é gratuito, esses dados podem ser usados para treino. Analise só código público ou de teste." : `Limite de gasto: ${budget ? dollars(Number(budget)) : "sem limite"}.`}</p>}
+            {local && <p className="mt-3">A IA é {settings?.model}, {settings?.isThisComputer ? "neste computador. O conteúdo do alvo não vai para uma IA externa" : `em ${settings?.endpoint}. O que o Strix ler do alvo será enviado a essa máquina`}. Modelos locais podem levar horas, e os pequenos erram com frequência.</p>}
+            {!local && settings?.externalModel && <p className="mt-3">O que o Strix ler do alvo será enviado ao OpenRouter ({settings.externalModel}). {free ? "Como o modelo é gratuito, esses dados podem ser usados para treino. Analise só código público ou de teste." : `Limite de gasto: ${budget ? dollars(Number(budget)) : "sem limite"}.`}</p>}
             <label className={`${choice} mt-3 font-medium`}>
               <input type="checkbox" required className="mt-1 size-4 shrink-0 accent-bone" disabled={!target} checked={authorized} onChange={(event) => setAuthorized(event.target.checked)} />
               <span className="min-w-0 break-words">Sou responsável por {target || "este alvo"} ou tenho autorização para testá-lo.</span>
@@ -121,6 +124,7 @@ export function Analyze({ ready, settings, openDashboard }: { ready: boolean; se
           </div>
           <div className="flex items-center gap-4">
             <Button type="submit" primary disabled={busy || !ready || !target || !authorized}>{busy ? "Abrindo o Strix…" : "Abrir no Strix"}</Button>
+            <p aria-live="polite" className="text-mist">{busy && local && "Carregando o modelo na memória. Pode levar vários minutos."}</p>
           </div>
         </fieldset>
       </form>
