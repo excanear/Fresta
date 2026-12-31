@@ -1,7 +1,8 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { Button, ErrorNote, Facts, Page, StateMark } from "../components/ui";
-import { type AppError, type Evaluation, type Live, type Mode, type TargetKind, api, toAppError } from "../lib/api";
+import { type AppError, type Evaluation, type Live, type Mode, type Settings, type TargetKind, api, toAppError } from "../lib/api";
 import { modeText, phaseText, resultText, showDate, showTime, stateText, toolText } from "../lib/evaluation";
+import { dollars } from "../lib/format";
 import type { Evaluations } from "../lib/useEvaluations";
 import { type FindingRef, FindingList } from "./Findings";
 
@@ -10,6 +11,7 @@ export type View = { name: "list" } | { name: "new" } | { name: "detail"; id: st
 interface Props {
   evaluations: Evaluations;
   ready: boolean;
+  settings: Settings | null;
   view: View;
   setView: (view: View) => void;
   openDashboard: () => void;
@@ -62,7 +64,7 @@ function History({ evaluations, setView }: Props) {
 const field = "mt-1.5 w-full rounded-md border border-line bg-perch px-3";
 const choice = "flex cursor-pointer items-start gap-3 py-1.5";
 
-function NewEvaluation({ evaluations, ready, setView, openDashboard }: Props) {
+function NewEvaluation({ evaluations, ready, settings, setView, openDashboard }: Props) {
   const [kind, setKind] = useState<TargetKind>("web");
   const [address, setAddress] = useState("");
   const [folder, setFolder] = useState("");
@@ -150,6 +152,7 @@ function NewEvaluation({ evaluations, ready, setView, openDashboard }: Props) {
           </div>
           <div className="max-w-[70ch] border-t border-line pt-6">
             <p>O Strix executa ataques reais contra o alvo e pode alterar dados. Ele recebe a ordem de testar só este alvo, mas o aplicativo não bloqueia o acesso dele à rede.</p>
+            {settings?.provider === "openrouter" && <p className="mt-3">A IA é externa: o que o Strix ler do alvo será enviado ao OpenRouter ({settings.externalModel}). Limite de gasto: {dollars(settings.budgetUsd)}.</p>}
             <label className={`${choice} mt-3 font-medium`}>
               <input type="checkbox" required className="mt-1 size-4 shrink-0 accent-bone" disabled={!target} checked={authorized} onChange={(event) => setAuthorized(event.target.checked)} />
               <span className="min-w-0 break-words">Sou responsável por {target || "este alvo"} ou tenho autorização para testá-lo.</span>
@@ -214,7 +217,7 @@ function Detail({ id, evaluations, back, openFinding, openReport }: { id: string
     );
   }
   const settling = !live && !saved;
-  const status = live ? liveText(live, item) : settling ? (error ? "Não foi possível confirmar o resultado." : "Salvando o resultado…") : stateText[item.state].name;
+  const status = live ? liveText(live, item) : settling ? (error ? "Não foi possível confirmar o resultado." : "Salvando o resultado…") : item.outOfBudget ? "Parada no limite de gasto" : item.outOfMemory && item.state === "stopped" ? "Parada por falta de memória" : stateText[item.state].name;
   return (
     <Page title={item.target}>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
@@ -233,6 +236,10 @@ function Detail({ id, evaluations, back, openFinding, openReport }: { id: string
       {!live && item.state === "stopped" && item.outOfMemory && (
         <ErrorNote error={{ code: "model_load_failed", message: "A avaliação parou porque a memória do computador acabou.", hint: `Feche outros programas ou escolha um modelo menor.${item.canResume ? " O progresso está salvo, e você pode retomar." : ""}` }} />
       )}
+      {!live && item.state === "stopped" && item.outOfBudget && (
+        <ErrorNote error={{ code: "budget", message: `A avaliação parou no limite de gasto, com ${dollars(item.cost)} usados.`, hint: item.canResume ? "O progresso está salvo. Retomar libera mais uma vez o valor do limite, que você pode mudar em Modelos de IA." : null }} />
+      )}
+      {!live && item.state === "failed" && item.model.startsWith("openrouter/") && <p className="max-w-[65ch]">Confira também se ainda há créditos na sua conta do OpenRouter.</p>}
       {!live && item.state === "failed" && <p className="max-w-[65ch]">O Strix terminou antes de concluir.{item.canResume ? " O progresso está salvo, e você pode retomar." : ""} Os detalhes técnicos abaixo mostram as últimas mensagens dele.</p>}
       {!live && item.state === "interrupted" && <p className="max-w-[65ch]">O aplicativo ou o computador foi desligado durante a avaliação.{item.canResume ? " O progresso está salvo, e você pode retomar." : ""}</p>}
       <section>
@@ -250,6 +257,7 @@ function Detail({ id, evaluations, back, openFinding, openReport }: { id: string
           ...(item.endedAt && !live ? [["Terminou em", showDate(item.endedAt)] as [string, string]] : []),
           ["Pedidos à IA", item.requests.toLocaleString("pt-BR")],
           ["Tokens", item.tokens.toLocaleString("pt-BR")],
+          ...(item.cost > 0 ? [["Gasto com IA", dollars(item.cost)] as [string, string]] : []),
           ["Orientações", item.notes || "Nenhuma"],
         ]} />
       </section>

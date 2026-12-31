@@ -5,15 +5,18 @@ Revisão de 30/12/2026, sobre todo o código. Foi feita por quem escreveu o apli
 ## O que o aplicativo garante
 - **Interface sem poder próprio.** Ela só chama os comandos listados em `src-tauri/capabilities/main.json`. Não acessa arquivos, rede nem terminal.
 - **Nada vira comando.** Textos chegam aos programas como argumentos separados, variáveis de ambiente ou entrada padrão, nunca dentro de um script.
-- **Só redes privadas.** O Ollama precisa estar neste computador ou em um endereço privado. Nomes são conferidos depois de resolvidos.
+- **Só redes privadas para o Ollama.** Ele precisa estar neste computador ou em um endereço privado. Nomes são conferidos depois de resolvidos.
 - **Nenhuma porta aberta na rede.** A ponte entre o Ubuntu e o Ollama só escuta dentro do próprio computador.
 - **Downloads conferidos** por soma SHA-256 fixa e, no Docker e no Ollama, pela assinatura da empresa. O arquivo fica travado até ser executado.
 - **Um único programa administrador**, que só ativa o WSL e não confia em quem o abriu.
 - **Autorização explícita** antes de cada avaliação nova, conferida também fora da interface.
 - **Resultados tratados como texto não confiável:** HTML e imagens são neutralizados no Markdown, e fórmulas no CSV.
-- **Telemetria do Strix desligada.** Nenhuma senha ou chave é pedida ou guardada.
+- **Telemetria do Strix desligada.**
+- **IA externa só com aceite.** A chave do OpenRouter fica no Gerenciador de Credenciais do Windows, e toda avaliação tem um limite de gasto. Veja a decisão 8.
 
 ## O que ele não garante
+- **Com IA externa, os dados saem do computador:** código, respostas do alvo, segredos encontrados e falhas. O aplicativo pede só provedores que não treinam com eles, mas não tem como conferir.
+- **A chave do OpenRouter** pode ser lida por outros programas da mesma conta do Windows. Durante a avaliação, ela fica na memória do Strix, e uma cópia passa até um segundo em disco. Limite o gasto da chave também no site do OpenRouter.
 - **O escopo é uma instrução à IA, não um bloqueio de rede.** O agente recebe a ordem de testar só o alvo, mas nada impede tecnicamente que acesse outros endereços, inclusive na rede local. Um site malicioso pode tentar enganá-lo. Prefira ambientes de teste.
 - **Outra máquina com Ollama por `http://`** recebe os dados sem criptografia. Quem estiver na mesma rede pode lê-los. Use uma VPN privada ou `https://`.
 - **A pasta avaliada é copiada inteira**, inclusive arquivos como `.env`, e a IA pode lê-los. O original não é alterado.

@@ -1,5 +1,9 @@
 const number = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 
+const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 3 });
+
+export const dollars = (value: number) => money.format(value);
+
 export function gigabytes(bytes: number): string {
   return `${number.format(bytes / 1024 ** 3)} GB`;
 }

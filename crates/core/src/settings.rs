@@ -1,4 +1,5 @@
-//! Preferences on disk. Nothing secret is stored here.
+//! Preferences on disk. Nothing secret is stored here: the key for external AI
+//! lives in the Windows Credential Manager.
 
 use std::fs;
 use std::io::{ErrorKind, Write};
@@ -8,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::endpoint::Endpoint;
 use crate::error::{AppError, ErrorCode, Result};
+use crate::external::{DEFAULT_BUDGET_USD, Provider};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -18,6 +20,13 @@ pub struct Settings {
     pub distribution: Option<String>,
     /// Start Docker and the local Ollama when the application opens.
     pub auto_start: bool,
+    pub provider: Provider,
+    /// Kept apart from `model`, so going back to Ollama loses nothing.
+    pub external_model: Option<String>,
+    /// Most that one evaluation may spend with external AI.
+    pub budget_usd: u32,
+    /// The person accepted that the data leaves this computer.
+    pub accepts_external: bool,
 }
 
 impl Default for Settings {
@@ -27,6 +36,10 @@ impl Default for Settings {
             model: None,
             distribution: None,
             auto_start: true,
+            provider: Provider::Ollama,
+            external_model: None,
+            budget_usd: DEFAULT_BUDGET_USD,
+            accepts_external: false,
         }
     }
 }
@@ -97,6 +110,10 @@ mod tests {
             model: Some("grande".into()),
             distribution: Some("Ubuntu-24.04".into()),
             auto_start: false,
+            provider: Provider::OpenRouter,
+            external_model: Some("z-ai/glm-5.3".into()),
+            budget_usd: 12,
+            accepts_external: true,
         };
         store.save(&settings).unwrap();
         store.save(&settings).unwrap();
@@ -111,6 +128,9 @@ mod tests {
         let settings = store.load().unwrap();
         assert_eq!(settings.endpoint, Endpoint::parse("10.0.0.5").unwrap());
         assert!(settings.auto_start);
+        assert_eq!(settings.provider, Provider::Ollama);
+        assert!(!settings.accepts_external);
+        assert_eq!(settings.budget_usd, DEFAULT_BUDGET_USD);
     }
 
     #[test]

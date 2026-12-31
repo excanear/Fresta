@@ -7,6 +7,7 @@ Aplicativo para Windows que instala, configura e opera o agente de pentest [Stri
 O que já funciona:
 
 - instalar WSL, Ubuntu, Docker Desktop, Ollama e Strix por um assistente que continua de onde parou;
+- usar uma IA externa pelo OpenRouter, com chave própria e limite de gasto;
 - escolher onde o Ollama roda (este computador ou outra máquina da sua rede) e testar a conexão;
 - listar os modelos instalados e bloquear os que não conseguem executar o Strix;
 - verificar Ubuntu, Docker, Strix e Ollama, e iniciar os que estiverem parados;
@@ -37,7 +38,7 @@ npm run tauri build               # gera o MSI
 - `src-tauri/`: janela, permissões e comandos. Valida toda entrada. `fresta-admin` é o único programa que roda como administrador.
 - `crates/core`: regras e tipos: endereço, modelo, erros e preferências.
 - `crates/platform`: dados do Windows, programas instalados e execução de processos.
-- `crates/services`: Docker, WSL, Strix, Ollama e a ponte entre eles.
+- `crates/services`: Docker, WSL, Strix, Ollama, OpenRouter e a ponte entre eles.
 - `docs/decisions`: decisões de arquitetura e seus motivos.
 - `docs/seguranca.md`: o que o aplicativo protege e o que não consegue garantir.
 - `docs/lancamento.md`: teste em Windows limpo, assinatura e o que falta para publicar.

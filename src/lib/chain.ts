@@ -1,4 +1,4 @@
-import type { AppError, Check, Inventory, Settings } from "./api";
+import type { AppError, Check, Hosted, Inventory, Settings } from "./api";
 
 export type LinkState = "ready" | "attention" | "checking" | "unavailable";
 export type LinkAction = NonNullable<Check["action"]> | "configure_model";
@@ -21,6 +21,14 @@ export interface Part {
 export interface InferenceState {
   settings: Settings | null;
   inventory: Inventory | null;
+  error: AppError | null;
+  checking: boolean;
+}
+
+export interface ExternalState {
+  /** `null` until Windows answers. */
+  hasKey: boolean | null;
+  hosted: Hosted | null;
   error: AppError | null;
   checking: boolean;
 }
@@ -54,4 +62,20 @@ export function aiLink({ settings, inventory, error, checking }: InferenceState,
   const reach = partLink(name, path);
   if (reach.state !== "ready") return reach;
   return link("ready", `${settings.model}, ${settings.isThisComputer ? "neste computador" : "em outra máquina"}.`, reach.hint);
+}
+
+/** "Ready" requires a key and a model that OpenRouter accepted just now, and a path from Ubuntu to it. */
+export function externalLink(settings: Settings, { hasKey, hosted, error, checking }: ExternalState, path: Part): ChainLink {
+  const name = "Modelo de IA";
+  const link = (state: LinkState, detail: string, hint: string | null = null): ChainLink => ({ name, state, detail, hint, action: state === "attention" ? "configure_model" : null });
+  if (checking) return link("checking", "Verificando o OpenRouter…");
+  if (error) return link("attention", error.message, error.hint);
+  if (hasKey === null) return link("checking", "Procurando a chave…");
+  if (!hasKey) return link("attention", "Falta a chave do OpenRouter.");
+  if (!hosted) return link("checking", "Verificando o OpenRouter…");
+  if (!settings.externalModel) return link("attention", "Escolha o modelo que o Strix vai usar.");
+  if (!hosted.models.some((model) => model.id === settings.externalModel)) return link("attention", `O modelo ${settings.externalModel} não está mais disponível.`);
+  const reach = partLink(name, path);
+  if (reach.state !== "ready") return reach;
+  return link("ready", `${settings.externalModel}, pelo OpenRouter.`);
 }

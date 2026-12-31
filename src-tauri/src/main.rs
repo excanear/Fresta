@@ -83,6 +83,13 @@ fn main() {
             commands::open_docker_license,
             commands::created_environment,
             commands::remove_environment,
+            commands::external_status,
+            commands::check_external,
+            commands::save_external_key,
+            commands::remove_external_key,
+            commands::choose_provider,
+            commands::select_external_model,
+            commands::set_budget,
         ])
         // Closing would stop an evaluation or installation, so the interface asks first.
         .on_window_event(|window, event| {

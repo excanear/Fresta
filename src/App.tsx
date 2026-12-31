@@ -77,7 +77,7 @@ export function App() {
       </nav>
       <main ref={main} className="min-w-0 flex-1 overflow-y-auto">
         {page === "dashboard" && <Dashboard environment={environment} live={evaluations.live} open={setPage} openEvaluations={openEvaluations} />}
-        {page === "scans" && <EvaluationsPage evaluations={evaluations} ready={environment.chain.every((link) => link.state === "ready")} view={view} setView={setView} openFinding={openFinding} openReport={openReport} openDashboard={() => setPage("dashboard")} />}
+        {page === "scans" && <EvaluationsPage evaluations={evaluations} ready={environment.chain.every((link) => link.state === "ready")} settings={environment.inference.settings} view={view} setView={setView} openFinding={openFinding} openReport={openReport} openDashboard={() => setPage("dashboard")} />}
         {page === "models" && <Models environment={environment} downloads={downloads} evaluating={evaluations.live !== null} />}
         {page === "findings" && <FindingsPage evaluations={evaluations} chosen={finding} open={openFinding} openReport={openReport} />}
         {page === "reports" && <ReportsPage evaluations={evaluations} chosen={report} open={openReport} openFinding={openFinding} />}

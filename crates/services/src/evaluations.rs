@@ -13,6 +13,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use fresta_core::error::{AppError, ErrorCode, Result};
 use fresta_core::evaluation::{self, Facts, Mode, Request, State, TargetKind};
+use fresta_core::external::HostedModel;
 use fresta_core::model::Assessment;
 use fresta_platform::computer::available_memory;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -34,6 +35,8 @@ const MEMORY_INTERVAL: Duration = Duration::from_secs(5);
 const AI_INTERVAL: Duration = Duration::from_secs(10);
 /// Recent messages Strix keeps word for word when it summarizes older ones.
 const KEEP_TOKENS: u64 = 2_000;
+/// Hosted models take far more, but every request pays for all of it again.
+const HOSTED_CONTEXT: u64 = 200_000;
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -72,6 +75,10 @@ pub struct Progress {
     technical: String,
     /// Stopped by the application to keep the computer usable.
     out_of_memory: bool,
+    /// Ended by itself at the spending limit.
+    out_of_budget: bool,
+    /// US dollars.
+    cost: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -158,11 +165,22 @@ pub enum Work {
 pub struct Setup {
     pub distribution: String,
     pub strix: String,
-    pub relay: PathBuf,
-    pub ollama: Ollama,
-    /// Set when Ollama is on this computer and needs the private bridge.
-    pub local_port: Option<u16>,
-    pub model: Assessment,
+    pub ai: Ai,
+}
+
+pub enum Ai {
+    Own {
+        relay: PathBuf,
+        ollama: Ollama,
+        /// Set when Ollama is on this computer and needs the private bridge.
+        local_port: Option<u16>,
+        model: Box<Assessment>,
+    },
+    OpenRouter {
+        key: String,
+        model: HostedModel,
+        budget_usd: u32,
+    },
 }
 
 struct Slot {
@@ -213,7 +231,11 @@ impl Runner {
     }
 
     /// Never ends. One slow answer is not enough to raise the alarm.
-    async fn watch_ai(&self, ollama: &Ollama) {
+    async fn watch_ai(&self, own: Option<&Own>) {
+        let Some(Own { ollama, .. }) = own else {
+            // OpenRouter may be asked only by Strix, which has the key.
+            return std::future::pending().await;
+        };
         let mut failures = 0;
         loop {
             tokio::time::sleep(AI_INTERVAL).await;
@@ -293,34 +315,64 @@ impl Runner {
     ) -> Result<Session> {
         let ready = async {
             let setup = prepare.await?;
-            let context = setup.ollama.load(&setup.model).await?;
-            let local = setup.local_port.is_some();
+            let (relay, ollama, local_port, model) = match setup.ai {
+                Ai::Own {
+                    relay,
+                    ollama,
+                    local_port,
+                    model,
+                } => (relay, ollama, local_port, model),
+                Ai::OpenRouter {
+                    key,
+                    model,
+                    budget_usd,
+                } => {
+                    self.update(Phase::Connecting, None);
+                    let name = format!("openrouter/{}", model.id);
+                    let environment = hosted_environment(&name, &key, model.context_tokens);
+                    let mut job = job(id, &work, &setup.strix, &name, environment);
+                    job["budget"] = budget_usd.into();
+                    let supervisor = Supervisor::spawn(&setup.distribution, &job)
+                        .await
+                        .map_err(|_| failed())?;
+                    return Ok(Session {
+                        supervisor,
+                        own: None,
+                    });
+                }
+            };
+            let context = ollama.load(&model).await?;
+            let local = local_port.is_some();
+            let model = model.model.name;
             // Measured with the model already open. Without room for Ubuntu and
             // Docker, Windows stops answering instead of failing.
             if local && let Some(free) = available_memory().filter(|free| *free < MEMORY_TO_START) {
-                setup.ollama.unload(&setup.model.model.name).await;
+                ollama.unload(&model).await;
                 return Err(little_memory(free));
             }
             self.update(Phase::Connecting, None);
-            let (url, bridge) = match setup.local_port {
+            let (url, bridge) = match local_port {
                 Some(port) => {
-                    let bridge = Bridge::open(&setup.distribution, &setup.relay, port)
+                    let bridge = Bridge::open(&setup.distribution, &relay, port)
                         .await
                         .map_err(|_| no_path())?;
                     (bridge.url().to_owned(), Some(bridge))
                 }
-                None => (setup.ollama.portable_url(), None),
+                None => (ollama.portable_url(), None),
             };
-            let job = job(id, &work, &setup, &url, context);
+            let environment = environment(&model, &url, context);
+            let job = job(id, &work, &setup.strix, &model, environment);
             let supervisor = Supervisor::spawn(&setup.distribution, &job)
                 .await
                 .map_err(|_| failed())?;
             Ok(Session {
                 supervisor,
-                ollama: setup.ollama,
-                model: setup.model.model.name,
-                local,
-                _bridge: bridge,
+                own: Some(Own {
+                    ollama,
+                    model,
+                    local,
+                    _bridge: bridge,
+                }),
             })
         };
         tokio::select! {
@@ -335,13 +387,11 @@ impl Runner {
     async fn follow(&self, session: Session, mut stopped: watch::Receiver<bool>) {
         let Session {
             mut supervisor,
-            ollama,
-            model,
-            local,
-            _bridge,
+            own,
         } = session;
+        let local = own.as_ref().is_some_and(|own| own.local);
         let mut asked = false;
-        let watch_ai = self.watch_ai(&ollama);
+        let watch_ai = self.watch_ai(own.as_ref());
         tokio::pin!(watch_ai);
         let exhausted = memory_exhausted(available_memory);
         tokio::pin!(exhausted);
@@ -365,7 +415,9 @@ impl Runner {
                     self.update(Phase::Stopping, None);
                     supervisor.ask_to_stop("memory").await;
                     // Strix needs memory too, to save its progress.
-                    ollama.unload(&model).await;
+                    if let Some(own) = &own {
+                        own.ollama.unload(&own.model).await;
+                    }
                 }
             }
         }
@@ -376,6 +428,12 @@ impl Runner {
 /// Everything that must live exactly as long as the evaluation.
 struct Session {
     supervisor: Supervisor,
+    /// `None` with external AI.
+    own: Option<Own>,
+}
+
+/// AI on a machine of the person.
+struct Own {
     ollama: Ollama,
     model: String,
     /// The model uses this computer's memory.
@@ -449,8 +507,13 @@ impl Supervisor {
     }
 }
 
-fn job(id: &str, work: &Work, setup: &Setup, url: &str, context: u64) -> Value {
-    let model = &setup.model.model.name;
+fn job(
+    id: &str,
+    work: &Work,
+    strix: &str,
+    model: &str,
+    environment: BTreeMap<&'static str, String>,
+) -> Value {
     let about = match work {
         Work::New(request) => json!({
             "id": id, "kind": request.kind, "target": request.target,
@@ -462,10 +525,10 @@ fn job(id: &str, work: &Work, setup: &Setup, url: &str, context: u64) -> Value {
     json!({
         "id": id,
         "resume": matches!(work, Work::Resume(_)),
-        "strix": setup.strix,
+        "strix": strix,
         "model": model,
         "about": about,
-        "environment": environment(model, url, context),
+        "environment": environment,
     })
 }
 
@@ -494,6 +557,28 @@ fn environment(model: &str, url: &str, context: u64) -> BTreeMap<&'static str, S
         ("LLM_STREAM_FIRST_EVENT_TIMEOUT", "3600".into()),
         ("LLM_STREAM_IDLE_TIMEOUT", "1800".into()),
         ("LLM_STREAM_TOTAL_TIMEOUT", "7200".into()),
+        ("STRIX_TELEMETRY", "0".into()),
+        ("STRIX_NO_UPDATE_CHECK", "1".into()),
+    ])
+}
+
+/// The key reaches the supervisor by its input, never on a command line.
+fn hosted_environment(model: &str, key: &str, context: u64) -> BTreeMap<&'static str, String> {
+    BTreeMap::from([
+        ("STRIX_LLM", model.into()),
+        ("LLM_API_KEY", key.into()),
+        // Only providers that promise not to keep the data for training.
+        (
+            "LLM_EXTRA_BODY",
+            json!({ "provider": { "data_collection": "deny" } }).to_string(),
+        ),
+        (
+            "STRIX_CONTEXT_FALLBACK_TOKENS",
+            context.min(HOSTED_CONTEXT).to_string(),
+        ),
+        // Keeps each agent on one provider, whose cache makes it cheaper.
+        ("STRIX_OPENROUTER_STICKY_SESSIONS", "1".into()),
+        ("LLM_PREFLIGHT_TIMEOUT", "120".into()),
         ("STRIX_TELEMETRY", "0".into()),
         ("STRIX_NO_UPDATE_CHECK", "1".into()),
     ])
@@ -585,6 +670,17 @@ mod tests {
         assert_eq!(body["truncate"], false);
         assert_eq!(variables["STRIX_CONTEXT_FALLBACK_TOKENS"], "98304");
         assert_eq!(variables["STRIX_TELEMETRY"], "0");
+    }
+
+    #[test]
+    fn external_ai_gets_the_key_and_refuses_training_on_the_data() {
+        let variables = hosted_environment("openrouter/z-ai/glm-5.3", "sk-or-x", 1_048_576);
+        let body: Value = serde_json::from_str(&variables["LLM_EXTRA_BODY"]).unwrap();
+        assert_eq!(body["provider"]["data_collection"], "deny");
+        assert_eq!(variables["LLM_API_KEY"], "sk-or-x");
+        assert_eq!(variables["STRIX_CONTEXT_FALLBACK_TOKENS"], "200000");
+        assert_eq!(variables["STRIX_TELEMETRY"], "0");
+        assert!(!variables.contains_key("LLM_API_BASE"));
     }
 
     #[test]

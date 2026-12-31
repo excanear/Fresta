@@ -57,6 +57,9 @@ export function SetupPage({ setup, open }: { setup: Setup; open: (page: PageId) 
               <button type="button" className="mt-2 pl-7 underline underline-offset-4" onClick={() => void attempt(api.openDockerLicense)}>Abrir a licença no navegador</button>
             </div>
           )}
+          {left.some(({ step }) => step === "ollama") && (
+            <p className="mt-4 max-w-[65ch] text-mist">O Ollama só é necessário para rodar a IA nas suas máquinas. Se este computador não for forte, <button type="button" className="text-bone underline underline-offset-4" onClick={() => open("models")}>use uma IA externa</button> e ele sai desta lista.</p>
+          )}
           <div className="mt-6 flex flex-wrap gap-3">
             <Button primary disabled={blocked || (needsLicense && !accepted)} onClick={() => void attempt(() => setup.start(accepted))}>{progress ? "Continuar" : downloadTotal(overview) > 0 ? "Instalar" : "Conferir"}</Button>
             <Button onClick={() => void setup.look()}>Verificar de novo</Button>
@@ -65,7 +68,7 @@ export function SetupPage({ setup, open }: { setup: Setup; open: (page: PageId) 
       )}
       {!running && left.length === 0 && (
         <section>
-          <p>Falta só escolher um modelo de IA, se ainda não escolheu.</p>
+          <p>Falta só configurar a IA, se ainda não configurou.</p>
           <div className="mt-4 flex flex-wrap gap-3">
             <Button primary onClick={() => open("models")}>Escolher modelo</Button>
             <Button onClick={() => open("dashboard")}>Ir para o Dashboard</Button>

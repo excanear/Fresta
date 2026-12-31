@@ -1,6 +1,6 @@
 # 2. A IA roda só em máquinas do usuário
 
-Data: 2026-12-30.
+Data: 2026-12-30. **Alterada pela decisão 8:** a IA externa passou a ser uma opção. O que segue vale para o Ollama.
 
 **Decisão:** usar o Ollama neste computador ou em outra máquina do usuário. Sem provedor externo.
 

@@ -38,6 +38,13 @@ const COMMANDS: &[&str] = &[
     "open_docker_license",
     "created_environment",
     "remove_environment",
+    "external_status",
+    "check_external",
+    "save_external_key",
+    "remove_external_key",
+    "choose_provider",
+    "select_external_model",
+    "set_budget",
 ];
 
 fn main() {

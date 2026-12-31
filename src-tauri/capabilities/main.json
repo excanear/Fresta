@@ -43,6 +43,13 @@
     "allow-restart-windows",
     "allow-open-docker-license",
     "allow-created-environment",
-    "allow-remove-environment"
+    "allow-remove-environment",
+    "allow-external-status",
+    "allow-check-external",
+    "allow-save-external-key",
+    "allow-remove-external-key",
+    "allow-choose-provider",
+    "allow-select-external-model",
+    "allow-set-budget"
   ]
 }

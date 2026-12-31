@@ -9,14 +9,16 @@ use fresta_core::check::{Action, Check};
 use fresta_core::endpoint::Endpoint;
 use fresta_core::error::{AppError, ErrorCode, Result};
 use fresta_core::evaluation::Request;
+use fresta_core::external::{Provider, check_budget, check_key};
 use fresta_core::model::check_library_name;
 use fresta_core::settings::{Settings, SettingsStore};
 use fresta_platform::computer::{Computer, inspect_computer};
 use fresta_platform::installed::{self, Distribution};
-use fresta_platform::process;
+use fresta_platform::{credential, process};
 use fresta_services::download::{Download, Downloader};
-use fresta_services::evaluations::{self, Evaluation, Live, Runner, Setup, Work};
+use fresta_services::evaluations::{self, Ai, Evaluation, Live, Runner, Setup, Work};
 use fresta_services::ollama::{self, Inventory, Ollama, Trial};
+use fresta_services::openrouter::{self, Hosted, OpenRouter};
 use fresta_services::report::{self, Format, Report};
 use fresta_services::setup::{self, Installer, Overview, Place, Progress, Step};
 use fresta_services::strix::VersionCache;
@@ -263,10 +265,23 @@ pub async fn check_strix(state: State<'_, AppState>) -> Result<Check> {
     }
 }
 
-/// Whether Strix, inside Ubuntu, can reach the configured Ollama.
+/// Whether Strix, inside Ubuntu, can reach the configured AI.
 #[tauri::command]
 pub async fn check_ai_path(state: State<'_, AppState>) -> Result<Check> {
-    let endpoint = state.settings().await?.endpoint;
+    let settings = state.settings().await?;
+    if settings.provider == Provider::OpenRouter {
+        let Some(name) = state.distribution().await? else {
+            return Ok(needs_ubuntu());
+        };
+        return Ok(if openrouter::reaches(&name).await {
+            Check::ready("O Ubuntu alcança o OpenRouter.")
+        } else {
+            Check::attention("O Ubuntu não alcança o OpenRouter.").hint(
+                "Confira a internet. Uma VPN ou um firewall pode estar bloqueando a rede do WSL.",
+            )
+        });
+    }
+    let endpoint = settings.endpoint;
     let local = endpoint.is_this_computer();
     let port = endpoint.port();
     let ollama = Ollama::connect(endpoint).await?;
@@ -333,7 +348,13 @@ async fn prepare(
         AppError::new(ErrorCode::NotReady, message).hint("Abra Sistema e verifique os componentes.")
     };
     let distribution = distribution.ok_or_else(|| not_ready("O Ubuntu não está pronto."))?;
-    let model = settings.model.ok_or_else(|| {
+    let hosted = settings.provider == Provider::OpenRouter;
+    let chosen = if hosted {
+        settings.external_model
+    } else {
+        settings.model
+    };
+    let model = chosen.ok_or_else(|| {
         AppError::new(ErrorCode::NotReady, "Nenhum modelo de IA foi escolhido.")
             .hint("Escolha um em Modelos de IA.")
     })?;
@@ -348,6 +369,21 @@ async fn prepare(
     if docker.state != CheckState::Ready {
         return Err(not_ready(&docker.detail));
     }
+    if hosted {
+        if !settings.accepts_external {
+            return Err(needs_consent());
+        }
+        let client = external()?;
+        return Ok(Setup {
+            distribution,
+            strix,
+            ai: Ai::OpenRouter {
+                model: client.require_usable(&model).await?,
+                key: client.key().into(),
+                budget_usd: check_budget(settings.budget_usd)?,
+            },
+        });
+    }
     let local_port = settings
         .endpoint
         .is_this_computer()
@@ -357,10 +393,12 @@ async fn prepare(
     Ok(Setup {
         distribution,
         strix,
-        relay,
-        ollama,
-        local_port,
-        model,
+        ai: Ai::Own {
+            relay,
+            ollama,
+            local_port,
+            model: Box::new(model),
+        },
     })
 }
 
@@ -587,7 +625,8 @@ impl AppState {
             downloads: self.setup_folders.downloads.clone(),
             helper: self.programs.helper.clone(),
             distribution: settings.distribution,
-            local_ollama: settings.endpoint.is_this_computer(),
+            local_ollama: settings.provider == Provider::Ollama
+                && settings.endpoint.is_this_computer(),
         })
     }
 }
@@ -659,4 +698,102 @@ pub async fn remove_environment(state: State<'_, AppState>) -> Result<()> {
     state.require_idle()?;
     state.require_no_setup()?;
     setup::remove_environment(&state.place().await?).await
+}
+
+/// Name of the key in the Windows Credential Manager.
+const EXTERNAL_KEY: &str = "openrouter";
+
+fn vault(_: impl std::error::Error) -> AppError {
+    AppError::new(
+        ErrorCode::Storage,
+        "O Windows não deixou usar o Gerenciador de Credenciais.",
+    )
+}
+
+fn needs_consent() -> AppError {
+    AppError::new(
+        ErrorCode::NotAuthorized,
+        "Falta aceitar o envio de dados para a IA externa.",
+    )
+    .hint("Abra Modelos de IA e confirme.")
+}
+
+fn external() -> Result<OpenRouter> {
+    let key = credential::read(EXTERNAL_KEY)
+        .map_err(vault)?
+        .ok_or_else(|| {
+            AppError::new(
+                ErrorCode::InvalidKey,
+                "Nenhuma chave do OpenRouter foi salva.",
+            )
+            .hint("Cole a sua em Modelos de IA.")
+        })?;
+    OpenRouter::new(key)
+}
+
+/// Whether a key is saved. The key itself never goes back to the interface.
+#[tauri::command]
+pub fn external_status() -> Result<bool> {
+    Ok(credential::read(EXTERNAL_KEY).map_err(vault)?.is_some())
+}
+
+#[tauri::command]
+pub async fn check_external() -> Result<Hosted> {
+    external()?.inventory().await
+}
+
+/// Saves the key only after OpenRouter accepts it.
+#[tauri::command]
+pub async fn save_external_key(key: String) -> Result<Hosted> {
+    let client = OpenRouter::new(check_key(&key)?)?;
+    let hosted = client.inventory().await?;
+    credential::save(EXTERNAL_KEY, client.key()).map_err(vault)?;
+    Ok(hosted)
+}
+
+#[tauri::command]
+pub fn remove_external_key(state: State<'_, AppState>) -> Result<()> {
+    state.require_idle()?;
+    credential::remove(EXTERNAL_KEY).map_err(vault)
+}
+
+/// `accepts` records that the person agreed to send data to external AI.
+#[tauri::command]
+pub async fn choose_provider(
+    provider: Provider,
+    accepts: bool,
+    state: State<'_, AppState>,
+) -> Result<SettingsView> {
+    state
+        .change(|settings| {
+            settings.accepts_external |= accepts && provider == Provider::OpenRouter;
+            if provider == Provider::OpenRouter && !settings.accepts_external {
+                return Err(needs_consent());
+            }
+            settings.provider = provider;
+            Ok(())
+        })
+        .await
+}
+
+#[tauri::command]
+pub async fn select_external_model(id: String, state: State<'_, AppState>) -> Result<SettingsView> {
+    let model = external()?.require_usable(&id).await?.id;
+    state
+        .change(|settings| {
+            settings.external_model = Some(model);
+            Ok(())
+        })
+        .await
+}
+
+#[tauri::command]
+pub async fn set_budget(dollars: u32, state: State<'_, AppState>) -> Result<SettingsView> {
+    let dollars = check_budget(dollars)?;
+    state
+        .change(|settings| {
+            settings.budget_usd = dollars;
+            Ok(())
+        })
+        .await
 }

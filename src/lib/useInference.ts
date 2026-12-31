@@ -30,6 +30,10 @@ export function useInference() {
     try {
       settings = saved ?? (await api.getSettings());
       apply({ settings, inventory: null });
+      if (settings.provider !== "ollama") {
+        apply({ checking: false });
+        return settings;
+      }
       const inventory = await api.checkInference(settings.endpoint);
       apply({ inventory, checking: false });
     } catch (error) {

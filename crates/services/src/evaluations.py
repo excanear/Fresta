@@ -48,6 +48,17 @@ def run_directory(base):
     return found[-1].parent if found else None
 
 
+def cost(record):
+    """US dollars spent so far, as Strix counted them. Zero with local AI."""
+    value = (record.get("llm_usage") or {}).get("cost")
+    return float(value) if isinstance(value, (int, float)) else 0.0
+
+
+def forget_environment():
+    """Strix saves the environment it receives, and that may include the person's key."""
+    (HOME / ".strix/cli-config.json").unlink(missing_ok=True)
+
+
 def activity(run, names):
     items = []
     try:
@@ -102,13 +113,16 @@ def describe(base, alive, detailed):
         findings = json.loads((run / "vulnerabilities.json").read_text("utf-8")) if run else []
     except (OSError, ValueError):
         findings = []
+    # Strix ends by itself at the spending limit. The progress is saved, so it counts as a stop.
+    spent_out = bool(result) and bool(agents.get("budget_stopped")) and record.get("status") != "completed"
     names = {k: str(v) for k, v in (agents.get("names") or {}).items()}
     view = {
         "about": about,
         "supervised": alive == base.name,
         "strixStatus": str(record.get("status") or ""),
         "ended": bool(result),
-        "stopped": bool(result.get("stopped")),
+        "stopped": bool(result.get("stopped")) or spent_out,
+        "outOfBudget": spent_out and not result.get("stopped"),
         "outOfMemory": bool(result.get("outOfMemory")),
         "endedAt": result.get("endedAt") or record.get("end_time"),
         "hasSnapshot": bool(agents.get("statuses")),
@@ -116,6 +130,7 @@ def describe(base, alive, detailed):
                      for f in findings if isinstance(f, dict)],
         "requests": int(usage.get("requests") or 0),
         "tokens": int(usage.get("total_tokens") or 0),
+        "cost": cost(record),
         "agents": [{"name": n, "status": str((agents.get("statuses") or {}).get(k, ""))} for k, n in names.items()],
         "activity": [],
         "technical": "",
@@ -319,8 +334,11 @@ def run():
             raise Stopped
         remove_containers(identifier)
         HOME.mkdir(exist_ok=True)
-        # Strix saves its environment here; an old address must not survive.
-        (HOME / ".strix/cli-config.json").unlink(missing_ok=True)
+        forget_environment()  # An old address must not survive either.
+        if job.get("budget"):
+            # Strix counts the whole evaluation, so resuming adds to what was already spent.
+            spent = cost(read(previous / "run.json")) if job["resume"] else 0
+            arguments += ["--max-budget", format(spent + job["budget"], ".4f")]
         environment = {"PATH": "/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": str(HOME),
                        "STRIX_RUN_ID": identifier, "DOCKER_HOST": "unix:///var/run/docker.sock", **job["environment"]}
         with open(base / "output.log", "wb") as log:
@@ -330,6 +348,7 @@ def run():
                 preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
         last = None
         while process.poll() is None and not stop.wait(1):
+            forget_environment()  # The running process already has it in memory.
             view = describe(base, identifier, True)
             if view != last:
                 say(phase="running", evaluation=view)
@@ -346,6 +365,7 @@ def run():
             if process.poll() is None:
                 finish(process)
             signal_group(process, signal.SIGKILL)
+        forget_environment()
         remove_containers(identifier)
         # Without a result the evaluation shows as interrupted, which is what happened.
         if not abandoned.is_set():

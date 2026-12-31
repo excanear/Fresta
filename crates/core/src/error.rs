@@ -26,6 +26,8 @@ pub enum ErrorCode {
     UnknownEvaluation,
     Cancelled,
     InvalidModelName,
+    InvalidKey,
+    InvalidBudget,
     DownloadFailed,
     NothingToExport,
     ExportFailed,

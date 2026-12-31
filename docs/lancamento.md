@@ -7,7 +7,7 @@
 | Revisão de segurança | feita, ver `seguranca.md` |
 | Avisos de licença | feitos, vão dentro do MSI |
 | Teste em Windows 10 e 11 limpos | **falta** |
-| Avaliação com uma IA real | **falta**: exige uma máquina que rode um modelo com contexto de 96 mil |
+| Avaliação com uma IA real | **falta**: pode ser com o Ollama, em uma máquina que rode 96 mil de contexto, ou com uma chave do OpenRouter |
 | Certificado de assinatura | **falta**: precisa ser comprado em nome do responsável |
 | Licença do próprio Fresta Intelligence | **falta decidir** |
 

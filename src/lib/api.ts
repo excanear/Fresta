@@ -1,10 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 
+export type Provider = "ollama" | "openrouter";
+
 export interface Settings {
   endpoint: string;
   model: string | null;
   distribution: string | null;
   autoStart: boolean;
+  provider: Provider;
+  externalModel: string | null;
+  budgetUsd: number;
+  acceptsExternal: boolean;
   isThisComputer: boolean;
   file: string;
 }
@@ -26,6 +32,22 @@ export interface Assessment {
 export interface Inventory {
   version: string;
   models: Assessment[];
+}
+
+export interface HostedModel {
+  id: string;
+  name: string;
+  contextTokens: number;
+  /** US dollars per million tokens. */
+  inputPrice: number;
+  outputPrice: number;
+  recommended: boolean;
+  warning: string | null;
+}
+
+export interface Hosted {
+  models: HostedModel[];
+  remainingUsd: number | null;
 }
 
 export interface Computer {
@@ -89,6 +111,9 @@ export interface Evaluation {
   activity: Step[];
   technical: string;
   outOfMemory: boolean;
+  outOfBudget: boolean;
+  /** US dollars. Zero with local AI. */
+  cost: number;
 }
 
 export interface Live {
@@ -221,4 +246,11 @@ export const api = {
   openDockerLicense: () => invoke<void>("open_docker_license"),
   createdEnvironment: () => invoke<string | null>("created_environment"),
   removeEnvironment: () => invoke<void>("remove_environment"),
+  externalStatus: () => invoke<boolean>("external_status"),
+  checkExternal: () => invoke<Hosted>("check_external"),
+  saveExternalKey: (key: string) => invoke<Hosted>("save_external_key", { key }),
+  removeExternalKey: () => invoke<void>("remove_external_key"),
+  chooseProvider: (provider: Provider, accepts: boolean) => invoke<Settings>("choose_provider", { provider, accepts }),
+  selectExternalModel: (id: string) => invoke<Settings>("select_external_model", { id }),
+  setBudget: (dollars: number) => invoke<Settings>("set_budget", { dollars }),
 };

@@ -136,7 +136,7 @@ pub struct Place {
     pub helper: PathBuf,
     /// The distribution chosen in the settings, if any.
     pub distribution: Option<String>,
-    /// Ollama on another machine is not ours to install.
+    /// False with Ollama on another machine or with external AI.
     pub local_ollama: bool,
 }
 

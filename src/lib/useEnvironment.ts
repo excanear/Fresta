@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type Check, api, toAppError } from "./api";
-import { type ChainLink, type LinkAction, type Part, aiLink, partLink } from "./chain";
+import { type Check, type Provider, api, toAppError } from "./api";
+import { type ChainLink, type LinkAction, type Part, aiLink, externalLink, partLink } from "./chain";
+import { useExternal } from "./useExternal";
 import { useInference } from "./useInference";
 
 type PartName = "ubuntu" | "docker" | "strix" | "path";
@@ -11,6 +12,8 @@ const waiting: Part = { check: null, busy: null, error: null };
 export function useEnvironment() {
   const inference = useInference();
   const { check: checkInference, setSettings } = inference;
+  const external = useExternal();
+  const { check: checkExternal } = external;
   const [parts, setParts] = useState<Record<PartName, Part>>({ ubuntu: waiting, docker: waiting, strix: waiting, path: waiting });
   const [verifying, setVerifying] = useState(false);
   const running = useRef(false);
@@ -48,14 +51,19 @@ export function useEnvironment() {
   }, [start, verify]);
 
   const verifyAi = useCallback(async (startIt: boolean, address?: string) => {
-    if ((await checkInference(address)) === null) return;
+    const settings = await checkInference(address);
+    if (settings === null) return;
+    if (settings.provider === "openrouter") {
+      await Promise.all([checkExternal(), verify("path", "Verificando a ligação entre o Ubuntu e o OpenRouter…", api.checkAiPath)]);
+      return;
+    }
     const read = () => verify("path", "Verificando a ligação entre o Ubuntu e o Ollama…", api.checkAiPath);
     const check = await read();
     if (startIt && check?.action === "start_ollama" && (await start("path", "Iniciando o Ollama…", api.startOllama))) {
       await checkInference();
       await read();
     }
-  }, [checkInference, start, verify]);
+  }, [checkExternal, checkInference, start, verify]);
 
   /** One round at a time; a second request while one runs is ignored. */
   const exclusive = useCallback(async (work: () => Promise<unknown>) => {
@@ -103,14 +111,21 @@ export function useEnvironment() {
   const setAutoStart = useCallback(async (enabled: boolean) => setSettings(await api.setAutoStart(enabled)), [setSettings]);
   const setMachine = useCallback((address?: string) => exclusive(() => verifyAi(false, address)), [exclusive, verifyAi]);
 
+  const verifyAiAgain = useCallback(() => exclusive(() => verifyAi(false)), [exclusive, verifyAi]);
+  const chooseProvider = useCallback(async (provider: Provider, accepts: boolean) => {
+    setSettings(await api.chooseProvider(provider, accepts));
+    await verifyAiAgain();
+  }, [setSettings, verifyAiAgain]);
+
+  const { settings } = inference;
   const chain: ChainLink[] = [
     partLink("Ubuntu no WSL", parts.ubuntu),
     partLink("Docker", parts.docker),
     partLink("Strix", parts.strix),
-    aiLink(inference, parts.path),
+    settings?.provider === "openrouter" ? externalLink(settings, external, parts.path) : aiLink(inference, parts.path),
   ];
 
-  return { inference, chain, verifying, verifyAll: () => verifyAll(false), act, chooseDistribution, setAutoStart, setMachine };
+  return { inference, external, chain, verifying, verifyAll: () => verifyAll(false), act, chooseDistribution, setAutoStart, setMachine, chooseProvider, verifyAiAgain };
 }
 
 export type Environment = ReturnType<typeof useEnvironment>;

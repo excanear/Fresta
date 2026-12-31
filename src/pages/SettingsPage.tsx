@@ -20,7 +20,7 @@ export function SettingsPage({ environment }: { environment: Environment }) {
         <h2>Ao abrir o aplicativo</h2>
         <label className="mt-4 flex cursor-pointer items-start gap-3">
           <input type="checkbox" className="mt-1 size-4 accent-bone" disabled={!settings} checked={settings?.autoStart ?? false} onChange={(event) => void change(event.target.checked)} aria-describedby="auto-start-help" />
-          Iniciar o Docker e o Ollama deste computador
+          {settings?.provider === "openrouter" ? "Iniciar o Docker" : "Iniciar o Docker e o Ollama deste computador"}
         </label>
         <p id="auto-start-help" className="mt-1 max-w-[65ch] pl-7 text-mist">Só inicia o que estiver parado. Desligue para economizar memória quando não for usar o Strix.</p>
         {error && <div className="mt-4"><ErrorNote error={error} /></div>}
@@ -29,7 +29,7 @@ export function SettingsPage({ environment }: { environment: Environment }) {
       <section>
         <h2>Sobre</h2>
         <Facts items={[["Versão", __APP_VERSION__], ["Preferências salvas em", settings?.file ?? "não lido"]]} />
-        <p className="mt-4 max-w-[65ch] text-mist">Projeto independente, sem vínculo com os criadores do Strix, a Docker ou a Ollama. As licenças das bibliotecas usadas estão em LICENCAS-DE-TERCEIROS.txt, na pasta do aplicativo.</p>
+        <p className="mt-4 max-w-[65ch] text-mist">Projeto independente, sem vínculo com os criadores do Strix, a Docker, a Ollama ou o OpenRouter. As licenças das bibliotecas usadas estão em LICENCAS-DE-TERCEIROS.txt, na pasta do aplicativo.</p>
       </section>
     </Page>
   );
@@ -59,7 +59,7 @@ function Uninstall() {
   return (
     <section>
       <h2>Desinstalar</h2>
-      <p className="mt-2 max-w-[65ch] text-mist">Remova o Fresta Intelligence em Aplicativos, nas Configurações do Windows. Docker Desktop e Ollama aparecem na mesma lista e continuam instalados, porque outros programas podem usá-los.</p>
+      <p className="mt-2 max-w-[65ch] text-mist">Remova o Fresta Intelligence em Aplicativos, nas Configurações do Windows. Docker Desktop e Ollama aparecem na mesma lista e continuam instalados, porque outros programas podem usá-los. Se você salvou uma chave do OpenRouter, remova-a antes em Modelos de IA.</p>
       {name && (
         <>
           <p className="mt-3 max-w-[65ch]">O aplicativo criou o {name}, onde ficam o Strix e todas as avaliações. O Windows não o remove junto com o aplicativo, então apague-o aqui antes de desinstalar.</p>
