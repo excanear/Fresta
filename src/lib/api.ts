@@ -81,6 +81,15 @@ export interface Distribution {
 export type TargetKind = "web" | "folder";
 export type Mode = "quick" | "standard" | "deep";
 
+/** What the person asks the launcher to open Strix on. */
+export interface LaunchTarget {
+  folder: boolean;
+  target: string;
+  mode: Mode;
+  instruction: string;
+  budgetUsd: number | null;
+}
+
 export interface EvaluationRequest {
   kind: TargetKind;
   target: string;
@@ -228,6 +237,7 @@ export const api = {
   startDocker: () => invoke<void>("start_docker"),
   startOllama: () => invoke<void>("start_ollama"),
   chooseFolder: () => invoke<string | null>("choose_folder"),
+  launchStrix: (target: LaunchTarget) => invoke<void>("launch_strix", { target }),
   startEvaluation: (request: EvaluationRequest) => invoke<string>("start_evaluation", { request }),
   resumeEvaluation: (id: string) => invoke<string>("resume_evaluation", { id }),
   stopEvaluation: () => invoke<void>("stop_evaluation"),

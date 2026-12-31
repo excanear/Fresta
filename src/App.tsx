@@ -4,11 +4,9 @@ import { useEnvironment } from "./lib/useEnvironment";
 import { useDownload } from "./lib/useDownload";
 import { useEvaluations } from "./lib/useEvaluations";
 import { useSetup } from "./lib/useSetup";
+import { Analyze } from "./pages/Analyze";
 import { Dashboard } from "./pages/Dashboard";
-import { EvaluationsPage, type View } from "./pages/Evaluations";
-import { type FindingRef, FindingsPage } from "./pages/Findings";
 import { Models } from "./pages/Models";
-import { ReportsPage } from "./pages/Reports";
 import { SettingsPage } from "./pages/SettingsPage";
 import { SystemPage } from "./pages/SystemPage";
 import { SetupPage } from "./pages/SetupPage";
@@ -20,30 +18,9 @@ export function App() {
   const evaluations = useEvaluations();
   const downloads = useDownload(environment.inference.check);
   const setup = useSetup(environment.verifyAll);
-  const [view, setView] = useState<View>({ name: "list" });
-  const [finding, setFinding] = useState<FindingRef | null>(null);
-  const [report, setReport] = useState<string | null>(null);
-  const openEvaluations = (next: View) => {
-    setView(next);
-    setPage("scans");
-  };
-  const openFinding = (next: FindingRef | null) => {
-    setFinding(next);
-    setPage("findings");
-  };
-  const openReport = (next: string | null) => {
-    setReport(next);
-    setPage("reports");
-  };
-  /** The menu always opens a section at its start. */
-  const openPage = (id: PageId) => {
-    setView({ name: "list" });
-    setFinding(null);
-    setReport(null);
-    setPage(id);
-  };
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
+  const ready = environment.chain.every((link) => link.state === "ready");
 
   // Moving focus to the title tells keyboard and screen-reader users the page changed.
   useEffect(() => {
@@ -53,7 +30,7 @@ export function App() {
     }
     main.current?.scrollTo(0, 0);
     document.getElementById("page-title")?.focus();
-  }, [page, view, finding, report]);
+  }, [page]);
 
   // On a new computer, and right after the restart, the assistant is what matters.
   const offered = useRef(false);
@@ -70,17 +47,15 @@ export function App() {
         <ul className="mt-6 space-y-0.5">
           {pages.map(({ id, name }) => (
             <li key={id}>
-              <button type="button" aria-current={page === id ? "page" : undefined} onClick={() => openPage(id)} className="h-10 w-full rounded-md px-3 text-left text-mist transition-colors hover:bg-raised hover:text-bone aria-[current]:bg-raised aria-[current]:font-semibold aria-[current]:text-bone">{name}</button>
+              <button type="button" aria-current={page === id ? "page" : undefined} onClick={() => setPage(id)} className="h-10 w-full rounded-md px-3 text-left text-mist transition-colors hover:bg-raised hover:text-bone aria-[current]:bg-raised aria-[current]:font-semibold aria-[current]:text-bone">{name}</button>
             </li>
           ))}
         </ul>
       </nav>
       <main ref={main} className="min-w-0 flex-1 overflow-y-auto">
-        {page === "dashboard" && <Dashboard environment={environment} live={evaluations.live} open={setPage} openEvaluations={openEvaluations} />}
-        {page === "scans" && <EvaluationsPage evaluations={evaluations} ready={environment.chain.every((link) => link.state === "ready")} settings={environment.inference.settings} view={view} setView={setView} openFinding={openFinding} openReport={openReport} openDashboard={() => setPage("dashboard")} />}
+        {page === "dashboard" && <Dashboard environment={environment} open={setPage} />}
+        {page === "analyze" && <Analyze ready={ready} settings={environment.inference.settings} openDashboard={() => setPage("dashboard")} />}
         {page === "models" && <Models environment={environment} downloads={downloads} evaluating={evaluations.live !== null} />}
-        {page === "findings" && <FindingsPage evaluations={evaluations} chosen={finding} open={openFinding} openReport={openReport} />}
-        {page === "reports" && <ReportsPage evaluations={evaluations} chosen={report} open={openReport} openFinding={openFinding} />}
         {page === "setup" && <SetupPage setup={setup} open={setPage} />}
         {page === "system" && <SystemPage environment={environment} setup={setup} open={setPage} />}
         {page === "settings" && <SettingsPage environment={environment} />}

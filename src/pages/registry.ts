@@ -1,8 +1,6 @@
 export const pages = [
   { id: "dashboard", name: "Dashboard" },
-  { id: "scans", name: "Avaliações" },
-  { id: "findings", name: "Vulnerabilidades" },
-  { id: "reports", name: "Relatórios" },
+  { id: "analyze", name: "Analisar" },
   { id: "models", name: "Modelos de IA" },
   { id: "system", name: "Sistema" },
   { id: "settings", name: "Configurações" },

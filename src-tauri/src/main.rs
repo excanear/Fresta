@@ -61,6 +61,7 @@ fn main() {
             commands::start_ollama,
             commands::choose_folder,
             commands::start_evaluation,
+            commands::launch_strix,
             commands::resume_evaluation,
             commands::stop_evaluation,
             commands::current_evaluation,
