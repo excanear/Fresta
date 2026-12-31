@@ -59,7 +59,7 @@ function Uninstall() {
   return (
     <section>
       <h2>Desinstalar</h2>
-      <p className="mt-2 max-w-[65ch] text-mist">Remova o Strix Desktop em Aplicativos, nas Configurações do Windows. Docker Desktop e Ollama aparecem na mesma lista e continuam instalados, porque outros programas podem usá-los.</p>
+      <p className="mt-2 max-w-[65ch] text-mist">Remova o Fresta Intelligence em Aplicativos, nas Configurações do Windows. Docker Desktop e Ollama aparecem na mesma lista e continuam instalados, porque outros programas podem usá-los.</p>
       {name && (
         <>
           <p className="mt-3 max-w-[65ch]">O aplicativo criou o {name}, onde ficam o Strix e todas as avaliações. O Windows não o remove junto com o aplicativo, então apague-o aqui antes de desinstalar.</p>

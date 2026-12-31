@@ -1,4 +1,4 @@
-# Strix Desktop
+# Fresta Intelligence
 
 Aplicativo para Windows que instala, configura e opera o agente de pentest [Strix](https://github.com/usestrix/strix) por uma interface gráfica. É uma camada sobre a instalação oficial, sem alterar o núcleo do Strix. Projeto independente, sem vínculo com os criadores do Strix.
 
@@ -26,7 +26,7 @@ npm run tauri dev                 # abre o aplicativo
 npm test                          # testes da interface
 cargo test --workspace            # testes em Rust (rode `npm run build` antes)
 # testes reais do assistente: baixam arquivos e criam um Ubuntu próprio, que é apagado no fim
-$env:STRIX_TEST_FOLDER = "$PWD\target\teste"; cargo test -p strix-desktop-services real_ -- --ignored --nocapture
+$env:STRIX_TEST_FOLDER = "$PWD\target\teste"; cargo test -p fresta-services real_ -- --ignored --nocapture
 node scripts/notices.mjs          # refaz os avisos de licença; rode ao mudar dependências
 npm run tauri build               # gera o MSI
 ```
@@ -34,7 +34,7 @@ npm run tauri build               # gera o MSI
 ## Estrutura
 
 - `src/`: interface em React. Só chama os comandos listados em `src-tauri/build.rs`.
-- `src-tauri/`: janela, permissões e comandos. Valida toda entrada. `strix-desktop-admin` é o único programa que roda como administrador.
+- `src-tauri/`: janela, permissões e comandos. Valida toda entrada. `fresta-admin` é o único programa que roda como administrador.
 - `crates/core`: regras e tipos: endereço, modelo, erros e preferências.
 - `crates/platform`: dados do Windows, programas instalados e execução de processos.
 - `crates/services`: Docker, WSL, Strix, Ollama e a ponte entre eles.

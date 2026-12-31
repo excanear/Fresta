@@ -2,8 +2,8 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use fresta_core::error::{AppError, ErrorCode, Result};
 use serde::Serialize;
-use strix_desktop_core::error::{AppError, ErrorCode, Result};
 use tokio::sync::oneshot;
 
 use crate::ollama::Ollama;

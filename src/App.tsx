@@ -66,7 +66,7 @@ export function App() {
   return (
     <div className="flex h-screen">
       <nav aria-label="Principal" className="flex w-56 shrink-0 flex-col overflow-y-auto bg-perch px-3 py-6">
-        <p className="px-3 text-lg font-bold [font-stretch:125%]">Strix Desktop</p>
+        <p className="px-3 text-lg font-bold [font-stretch:125%]">Fresta Intelligence</p>
         <ul className="mt-6 space-y-0.5">
           {pages.map(({ id, name }) => (
             <li key={id}>

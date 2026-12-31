@@ -8,12 +8,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use fresta_core::error::{AppError, ErrorCode, Result};
+use fresta_platform::installed::{self, Distribution};
+use fresta_platform::virtualization::{self, Elevated, Readiness};
+use fresta_platform::{computer, process, trust};
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
-use strix_desktop_core::error::{AppError, ErrorCode, Result};
-use strix_desktop_platform::installed::{self, Distribution};
-use strix_desktop_platform::virtualization::{self, Elevated, Readiness};
-use strix_desktop_platform::{computer, process, trust};
 use tokio::process::Command;
 use tokio::sync::oneshot;
 
@@ -918,11 +918,11 @@ mod tests {
     }
 
     /// Creates, uses and deletes its own distribution. Run with
-    /// `cargo test -p strix-desktop-services real_ubuntu -- --ignored --nocapture`.
+    /// `cargo test -p fresta-services real_ubuntu -- --ignored --nocapture`.
     #[tokio::test]
     #[ignore = "downloads 550 MB and creates a WSL distribution"]
     async fn real_ubuntu_and_strix() {
-        const NAME: &str = "strix-desktop-teste";
+        const NAME: &str = "fresta-teste";
         assert!(installed::distribution_id(NAME).is_none());
         let folder = PathBuf::from(std::env::var_os("STRIX_TEST_FOLDER").unwrap());
         let client = fetch::client().unwrap();

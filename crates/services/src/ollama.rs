@@ -5,13 +5,13 @@ use std::ffi::OsStr;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use fresta_core::endpoint::{Endpoint, check_address};
+use fresta_core::error::{AppError, ErrorCode, Result};
+use fresta_core::model::{Assessment, MIN_CONTEXT_TOKENS, ModelFacts, assess};
+use fresta_platform::{installed, process};
 use reqwest::{Client, Response, StatusCode, redirect};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value, json};
-use strix_desktop_core::endpoint::{Endpoint, check_address};
-use strix_desktop_core::error::{AppError, ErrorCode, Result};
-use strix_desktop_core::model::{Assessment, MIN_CONTEXT_TOKENS, ModelFacts, assess};
-use strix_desktop_platform::{installed, process};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(4);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);

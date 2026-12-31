@@ -5,7 +5,7 @@ mod commands;
 use std::path::PathBuf;
 
 use commands::{AppState, Programs, SetupFolders};
-use strix_desktop_core::settings::SettingsStore;
+use fresta_core::settings::SettingsStore;
 use tauri::{AppHandle, Manager, WindowEvent};
 
 /// The other programs are installed next to the application.
@@ -31,8 +31,8 @@ fn main() {
         .setup(|app| {
             let settings = app.path().app_config_dir()?;
             let programs = Programs {
-                relay: beside("strix-desktop-relay.exe")?,
-                helper: beside("strix-desktop-admin.exe")?,
+                relay: beside("fresta-relay.exe")?,
+                helper: beside("fresta-admin.exe")?,
             };
             app.manage(AppState::new(
                 SettingsStore::new(&settings),
@@ -94,5 +94,5 @@ fn main() {
             }
         })
         .run(tauri::generate_context!())
-        .expect("failed to start Strix Desktop");
+        .expect("failed to start Fresta Intelligence");
 }

@@ -73,7 +73,7 @@ function RemoveDialog({ item, inUse, close, confirm }: { item: Assessment; inUse
   return (
     <dialog ref={dialog} aria-labelledby="remove-title" onCancel={(event) => { event.preventDefault(); close(); }} className="m-auto max-w-md rounded-lg border border-line bg-perch p-6 text-bone backdrop:bg-night/80">
       <h2 id="remove-title" className="break-words">Remover {item.model.name}?</h2>
-      <p className="mt-2 text-mist">Ele sai do Ollama e deixa de funcionar também em outros programas que o usam. Para ter o modelo de novo, será preciso baixar {gigabytes(item.model.sizeBytes)}.{inUse && " Este é o modelo em uso no Strix Desktop."}</p>
+      <p className="mt-2 text-mist">Ele sai do Ollama e deixa de funcionar também em outros programas que o usam. Para ter o modelo de novo, será preciso baixar {gigabytes(item.model.sizeBytes)}.{inUse && " Este é o modelo em uso no Fresta Intelligence."}</p>
       <div className="mt-5 flex flex-wrap justify-end gap-3">
         <Button autoFocus onClick={close}>Manter</Button>
         <Button primary onClick={confirm}>Remover modelo</Button>

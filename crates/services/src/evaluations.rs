@@ -11,12 +11,12 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use fresta_core::error::{AppError, ErrorCode, Result};
+use fresta_core::evaluation::{self, Facts, Mode, Request, State, TargetKind};
+use fresta_core::model::Assessment;
+use fresta_platform::computer::available_memory;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-use strix_desktop_core::error::{AppError, ErrorCode, Result};
-use strix_desktop_core::evaluation::{self, Facts, Mode, Request, State, TargetKind};
-use strix_desktop_core::model::Assessment;
-use strix_desktop_platform::computer::available_memory;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Child;
 use tokio::sync::{oneshot, watch};

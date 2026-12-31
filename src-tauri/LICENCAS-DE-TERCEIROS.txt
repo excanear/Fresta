@@ -1,4 +1,4 @@
-Licenças das bibliotecas incluídas no Strix Desktop
+Licenças das bibliotecas incluídas no Fresta Intelligence
 
 WSL, Ubuntu, Docker Desktop, Ollama e Strix não estão incluídos: são baixados
 dos sites oficiais, cada um com a própria licença.

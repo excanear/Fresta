@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use strix_desktop_core::check::{Action, Check};
+use fresta_core::check::{Action, Check};
 use tokio::sync::Mutex;
 
 use crate::wsl::{self, StrixFile};

@@ -179,7 +179,7 @@ export function toAppError(error: unknown): AppError {
   if (typeof error === "object" && error !== null && "code" in error && "message" in error) {
     return error as AppError;
   }
-  return { code: "internal", message: "O aplicativo não conseguiu concluir a operação.", hint: "Feche e abra o Strix Desktop de novo." };
+  return { code: "internal", message: "O aplicativo não conseguiu concluir a operação.", hint: "Feche e abra o Fresta Intelligence de novo." };
 }
 
 export const api = {

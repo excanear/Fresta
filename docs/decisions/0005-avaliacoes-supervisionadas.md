@@ -9,7 +9,7 @@ Data: 2026-12-30.
 - **Estado real:** o supervisor segura uma trava de arquivo, que o sistema solta se ele morrer. O `status` do Strix sozinho não serve, porque fica em `running` para sempre depois de um encerramento forçado.
 - **Configuração isolada:** o Strix grava as variáveis recebidas em `~/.strix/cli-config.json`. Por isso ele roda com outra pasta pessoal, e a configuração do usuário não é lida nem alterada. As variáveis do terminal do usuário também não passam.
 - **Pastas:** o Strix monta a pasta com permissão de escrita. O aplicativo entrega uma cópia, e recusa pastas do sistema, amplas demais ou com credenciais.
-- **Dados:** ficam em `~/.local/share/strix-desktop/evaluations/<id>/`, com a autorização registrada em `evaluation.json`. Não há banco próprio: os arquivos do Strix são a fonte.
+- **Dados:** ficam em `~/.local/share/fresta/evaluations/<id>/`, com a autorização registrada em `evaluation.json`. Não há banco próprio: os arquivos do Strix são a fonte.
 
 **Consequência:** o histórico pertence à distribuição do WSL. Removê-la apaga o histórico.
 

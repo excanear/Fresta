@@ -1,7 +1,7 @@
 //! Joins its standard input and output to a port on this computer.
 //!
 //! Started from inside WSL, once per connection, by the listener in
-//! `strix_desktop_services::bridge`. It can only ever reach 127.0.0.1.
+//! `fresta_services::bridge`. It can only ever reach 127.0.0.1.
 
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, TcpStream};

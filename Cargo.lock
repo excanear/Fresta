@@ -928,6 +928,56 @@ dependencies = [
 ]
 
 [[package]]
+name = "fresta"
+version = "0.1.0"
+dependencies = [
+ "fresta-core",
+ "fresta-platform",
+ "fresta-services",
+ "serde",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-single-instance",
+ "tokio",
+]
+
+[[package]]
+name = "fresta-core"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.27",
+ "url",
+]
+
+[[package]]
+name = "fresta-platform"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "sysinfo",
+ "tokio",
+ "winreg",
+]
+
+[[package]]
+name = "fresta-services"
+version = "0.1.0"
+dependencies = [
+ "fresta-core",
+ "fresta-platform",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "futures-channel"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3027,56 +3077,6 @@ dependencies = [
  "phf_shared",
  "proc-macro2",
  "quote",
-]
-
-[[package]]
-name = "strix-desktop"
-version = "0.1.0"
-dependencies = [
- "serde",
- "strix-desktop-core",
- "strix-desktop-platform",
- "strix-desktop-services",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-single-instance",
- "tokio",
-]
-
-[[package]]
-name = "strix-desktop-core"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.27",
- "url",
-]
-
-[[package]]
-name = "strix-desktop-platform"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "sha2",
- "sysinfo",
- "tokio",
- "winreg",
-]
-
-[[package]]
-name = "strix-desktop-services"
-version = "0.1.0"
-dependencies = [
- "reqwest",
- "serde",
- "serde_json",
- "strix-desktop-core",
- "strix-desktop-platform",
- "tokio",
 ]
 
 [[package]]

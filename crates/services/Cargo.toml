@@ -1,12 +1,12 @@
 [package]
-name = "strix-desktop-services"
+name = "fresta-services"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-strix-desktop-core.workspace = true
-strix-desktop-platform.workspace = true
+fresta-core.workspace = true
+fresta-platform.workspace = true
 # native-tls uses the Windows certificate store, so a private CA the user trusts works.
 reqwest = { version = "0.13.6", default-features = false, features = ["native-tls", "json"] }
 serde.workspace = true

@@ -5,9 +5,9 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use fresta_core::error::{AppError, ErrorCode, Result};
+use fresta_platform::trust::{Checked, check_sha256};
 use reqwest::{Client, StatusCode, header::RANGE, redirect::Policy};
-use strix_desktop_core::error::{AppError, ErrorCode, Result};
-use strix_desktop_platform::trust::{Checked, check_sha256};
 
 const SILENCE: Duration = Duration::from_secs(60);
 const ATTEMPTS: u32 = 4;

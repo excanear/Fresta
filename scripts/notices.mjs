@@ -39,7 +39,7 @@ for (const item of found.sort((a, b) => a.name.localeCompare(b.name, "en"))) {
 
 const line = "=".repeat(78);
 const parts = [
-  "Licenças das bibliotecas incluídas no Strix Desktop\n\nWSL, Ubuntu, Docker Desktop, Ollama e Strix não estão incluídos: são baixados\ndos sites oficiais, cada um com a própria licença.\n\nNenhuma biblioteca foi modificada. O código-fonte de cada uma, incluindo as que\nusam a licença MPL-2.0, está em https://crates.io e https://www.npmjs.com, pelo\nnome e versão indicados aqui.",
+  "Licenças das bibliotecas incluídas no Fresta Intelligence\n\nWSL, Ubuntu, Docker Desktop, Ollama e Strix não estão incluídos: são baixados\ndos sites oficiais, cada um com a própria licença.\n\nNenhuma biblioteca foi modificada. O código-fonte de cada uma, incluindo as que\nusam a licença MPL-2.0, está em https://crates.io e https://www.npmjs.com, pelo\nnome e versão indicados aqui.",
   ...[...groups].map(([text, names]) => `${[...new Set(names)].join("\n")}\n\n${text}`),
   `Bibliotecas que declaram a licença, mas não trazem o texto dela no pacote:\n\n${without.join("\n")}`,
 ];

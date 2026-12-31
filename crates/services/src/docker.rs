@@ -4,10 +4,10 @@ use std::collections::HashMap;
 use std::io;
 use std::time::{Duration, Instant};
 
+use fresta_core::check::{Action, Check};
+use fresta_core::error::{AppError, ErrorCode, Result};
+use fresta_platform::{installed, process};
 use serde::Deserialize;
-use strix_desktop_core::check::{Action, Check};
-use strix_desktop_core::error::{AppError, ErrorCode, Result};
-use strix_desktop_platform::{installed, process};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::windows::named_pipe::ClientOptions;
 
@@ -224,7 +224,7 @@ pub async fn start() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use strix_desktop_core::check::CheckState;
+    use fresta_core::check::CheckState;
 
     #[test]
     fn only_a_successful_reply_counts_as_running() {

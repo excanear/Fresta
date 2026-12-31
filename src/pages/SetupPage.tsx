@@ -35,7 +35,7 @@ export function SetupPage({ setup, open }: { setup: Setup; open: (page: PageId) 
     <Page title={restart ? "Reinicie para continuar" : left.length === 0 && !running ? "Tudo instalado" : "Preparar este computador"} intro={left.length > 0 && !restart ? "O aplicativo baixa cada componente do site oficial, confere se é o original e instala." : undefined}>
       {restart && (
         <section>
-          <p className="max-w-[65ch]">O Windows ativou o suporte ao Linux e precisa reiniciar. Salve seus trabalhos abertos. O Strix Desktop abre sozinho depois, e você continua daqui.</p>
+          <p className="max-w-[65ch]">O Windows ativou o suporte ao Linux e precisa reiniciar. Salve seus trabalhos abertos. O Fresta Intelligence abre sozinho depois, e você continua daqui.</p>
           <Button primary className="mt-4" onClick={() => void attempt(api.restartWindows)}>Reiniciar agora</Button>
         </section>
       )}

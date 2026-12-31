@@ -15,7 +15,7 @@
 
 ## Administrador
 - Só a ativação do WSL precisa. Docker (`--user`, recomendado por eles) e Ollama instalam para o usuário atual.
-- `strix-desktop-admin.exe` faz só isso, sem opções, e não confia em quem o abriu: copia o pacote para a própria pasta, em Arquivos de Programas, e confere essa cópia. Na pasta da pessoa, um atalho poderia ser trocado depois da conferência.
+- `fresta-admin.exe` faz só isso, sem opções, e não confia em quem o abriu: copia o pacote para a própria pasta, em Arquivos de Programas, e confere essa cópia. Na pasta da pessoa, um atalho poderia ser trocado depois da conferência.
 - A licença do Docker é aceita pela pessoa na tela. O serviço recusa instalar sem isso.
 
 ## Ubuntu

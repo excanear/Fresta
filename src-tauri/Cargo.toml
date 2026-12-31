@@ -1,9 +1,9 @@
 [package]
-name = "strix-desktop"
+name = "fresta"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
-default-run = "strix-desktop"
+default-run = "fresta"
 description = "Interface para Windows do agente de pentest Strix"
 
 [build-dependencies]
@@ -13,9 +13,9 @@ tauri-build = { version = "2.8", features = [] }
 tauri = { version = "2.13", features = [] }
 tokio = { workspace = true, features = ["sync", "time"] }
 serde.workspace = true
-strix-desktop-core.workspace = true
-strix-desktop-platform.workspace = true
-strix-desktop-services.workspace = true
+fresta-core.workspace = true
+fresta-platform.workspace = true
+fresta-services.workspace = true
 tauri-plugin-dialog = "2.9.0"
 tauri-plugin-single-instance = "2.5.5"
 

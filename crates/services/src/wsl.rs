@@ -5,9 +5,9 @@
 use std::io;
 use std::time::Duration;
 
-use strix_desktop_core::check::{Action, Check};
-use strix_desktop_platform::installed::Distribution;
-use strix_desktop_platform::process::{self, Finished};
+use fresta_core::check::{Action, Check};
+use fresta_platform::installed::Distribution;
+use fresta_platform::process::{self, Finished};
 use tokio::process::Command;
 
 /// Covers a cold start of the WSL virtual machine on slow disks.
@@ -128,7 +128,7 @@ pub fn check(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use strix_desktop_core::check::CheckState;
+    use fresta_core::check::CheckState;
 
     fn distribution(name: &str, wsl_version: u32, is_default: bool) -> Distribution {
         Distribution {

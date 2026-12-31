@@ -2,9 +2,9 @@
 
 use std::fmt::Write;
 
+use fresta_core::error::{AppError, ErrorCode, Result};
+use fresta_core::evaluation::{self, Mode, State};
 use serde::{Deserialize, Serialize};
-use strix_desktop_core::error::{AppError, ErrorCode, Result};
-use strix_desktop_core::evaluation::{self, Mode, State};
 
 use crate::evaluations::{self, Evaluation, Raw};
 

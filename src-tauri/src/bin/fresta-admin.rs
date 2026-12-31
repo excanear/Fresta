@@ -1,4 +1,4 @@
-//! The only program of Strix Desktop that runs as administrator.
+//! The only program of Fresta Intelligence that runs as administrator.
 //!
 //! It does one thing: turns on the Windows feature WSL 2 needs and installs
 //! Microsoft's WSL package. The package must have the exact checksum written
@@ -13,9 +13,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-use strix_desktop_platform::installed::system_folder;
-use strix_desktop_platform::trust::check_sha256;
-use strix_desktop_services::components::WSL;
+use fresta_platform::installed::system_folder;
+use fresta_platform::trust::check_sha256;
+use fresta_services::components::WSL;
 
 /// Windows finished but wants a restart.
 const RESTART: i32 = 3010;

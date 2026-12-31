@@ -1,5 +1,5 @@
 [package]
-name = "strix-desktop-core"
+name = "fresta-core"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

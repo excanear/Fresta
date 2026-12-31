@@ -6,7 +6,7 @@ from http.client import HTTPConnection
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
-ROOT = Path.home() / ".local/share/strix-desktop"
+ROOT = Path.home() / ".local/share/fresta"
 ALL = ROOT / "evaluations"
 HOME = ROOT / "home"  # Strix gets its own, so the user's configuration is neither read nor changed.
 COPY_LIMIT = 2 * 1024**3

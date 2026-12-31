@@ -10,7 +10,7 @@ use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 
-use strix_desktop_core::check::Check;
+use fresta_core::check::Check;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Child;
 

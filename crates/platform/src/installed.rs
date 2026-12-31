@@ -72,7 +72,7 @@ pub fn open_after_restart() -> io::Result<()> {
     let program = std::env::current_exe()?;
     let (key, _) = RegKey::predef(HKEY_CURRENT_USER)
         .create_subkey(r"Software\Microsoft\Windows\CurrentVersion\RunOnce")?;
-    key.set_value("StrixDesktop", &format!("\"{}\"", program.display()))
+    key.set_value("FrestaIntelligence", &format!("\"{}\"", program.display()))
 }
 
 /// The Ollama tray app, which keeps the service visible to the user.

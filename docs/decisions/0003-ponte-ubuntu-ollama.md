@@ -4,7 +4,7 @@ Data: 2026-12-30. Medido no Windows 10 com WSL 3.0.5 em modo NAT.
 
 **Problema:** o Strix roda no Ubuntu e o Ollama no Windows. O `127.0.0.1` de um não é o do outro. O caminho comum é o Ollama escutar em `0.0.0.0` e o Strix usar o IP do WSL, mas isso abre o Ollama para a rede e o IP muda.
 
-**Decisão:** um pequeno servidor em Python escuta só no `127.0.0.1` do Ubuntu e entrega cada conexão a `strix-desktop-relay.exe`, que se conecta ao `127.0.0.1` do Windows.
+**Decisão:** um pequeno servidor em Python escuta só no `127.0.0.1` do Ubuntu e entrega cada conexão a `fresta-relay.exe`, que se conecta ao `127.0.0.1` do Windows.
 
 **Por quê**
 - Nenhuma porta abre na rede. Não exige firewall, administrador nem IP fixo.
