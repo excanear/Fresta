@@ -34,10 +34,10 @@ jobs:
           Get-PSDrive C | Select-Object @{n='FreeGB';e={[int]($_.Free/1GB)}}
           "wsl left: $(Test-Path "$env:ProgramFiles\WSL\wsl.exe")"
           exit 0
-      - name: Install the published beta
+      - name: Install the last beta, for its helper
         shell: pwsh
         run: |
-          $base = 'https://github.com/excanear/Fresta/releases/download/v0.1.0-beta.1'
+          $base = 'https://github.com/excanear/Fresta/releases/download/v0.1.1-beta.2'
           Invoke-WebRequest "$base/Fresta-Intelligence-x64.msi" -OutFile fresta.msi
           $expected = (Invoke-WebRequest "$base/SHA256SUMS.txt").Content
           if ($expected -is [byte[]]) { $expected = [Text.Encoding]::UTF8.GetString($expected) }

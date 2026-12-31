@@ -8,10 +8,10 @@ O Fresta não altera o Strix. É um projeto independente, sem vínculo com os cr
 
 ## Estado do projeto
 
-**Versão beta, para testes.** O Strix já abriu pelo aplicativo, mas ainda faltam dois testes importantes:
+**Versão 1.0.** O Fresta instala os requisitos, configura a IA e abre o Strix. A análise e o relatório são trabalho do Strix e dependem da IA escolhida.
 
-- concluir uma análise real, até o relatório;
-- rodar o assistente de instalação em um Windows limpo, com a ativação do WSL e do Docker.
+- **Conferido:** a instalação de todos os componentes em um Windows Server 2025 descartável, e a abertura do Strix com o ambiente isolado e a IA conectados.
+- **Ainda não testado:** o assistente em um Windows 10 ou 11 recém-instalado, incluindo o reinício, e uma análise completa até o relatório.
 
 A lista completa está em [O que falta](#o-que-falta).
 

@@ -929,7 +929,7 @@ dependencies = [
 
 [[package]]
 name = "fresta"
-version = "0.1.1"
+version = "1.0.0"
 dependencies = [
  "fresta-core",
  "fresta-platform",
@@ -944,7 +944,7 @@ dependencies = [
 
 [[package]]
 name = "fresta-core"
-version = "0.1.1"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -955,7 +955,7 @@ dependencies = [
 
 [[package]]
 name = "fresta-platform"
-version = "0.1.1"
+version = "1.0.0"
 dependencies = [
  "keyring",
  "serde",
@@ -968,7 +968,7 @@ dependencies = [
 
 [[package]]
 name = "fresta-services"
-version = "0.1.1"
+version = "1.0.0"
 dependencies = [
  "fresta-core",
  "fresta-platform",
