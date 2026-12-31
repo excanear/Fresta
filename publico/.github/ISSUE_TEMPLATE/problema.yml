@@ -1,0 +1,36 @@
+name: Problema
+description: Algo não funcionou na instalação ou no uso
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "**Esta página é pública.** Não inclua chaves, endereços de alvos nem resultados de análises."
+  - type: input
+    id: versao
+    attributes:
+      label: Versão do Fresta
+      description: Está em Configurações, Sobre.
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Versão do Windows
+      placeholder: Windows 11 24H2
+    validations:
+      required: true
+  - type: dropdown
+    id: etapa
+    attributes:
+      label: Onde aconteceu
+      options: [Instalar o Fresta, Preparar este computador, Modelos de IA, Abrir o Strix, Durante a análise, Desinstalar]
+    validations:
+      required: true
+  - type: textarea
+    id: relato
+    attributes:
+      label: O que aconteceu
+      description: Diga o que você fez, o que esperava e a mensagem exata que apareceu.
+    validations:
+      required: true

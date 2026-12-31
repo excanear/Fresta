@@ -37,4 +37,4 @@ O código fica neste repositório privado. O público, `excanear/Fresta`, tem s�
 1. Mude a versão em `Cargo.toml` e `package.json`, e revise `publico/`.
 2. Rode o fluxo **Installer** no GitHub. Ele compila o MSI, instala, abre e remove o aplicativo em um Windows do GitHub.
 3. Baixe o resultado, confira a soma SHA-256 e publique os dois arquivos em um lançamento de `excanear/Fresta`, com `publico/notas-da-versao.md`.
-4. Copie `publico/README.md` e `LICENSE.txt` para `excanear/Fresta`. Use o e-mail anônimo do GitHub nos commits de lá.
+4. Atualize `publico/CHANGELOG.md` e os guias em `publico/docs`, inclusive as versões em `como-funciona.md`. Copie tudo de `publico/`, menos `notas-da-versao.md`, e o `LICENSE.txt` para `excanear/Fresta`. Use o e-mail anônimo do GitHub nos commits de lá.
