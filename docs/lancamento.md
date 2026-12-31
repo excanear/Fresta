@@ -6,10 +6,10 @@
 |---|---|
 | Revisão de segurança | feita, ver `seguranca.md` |
 | Avisos de licença | feitos, vão dentro do MSI |
+| Instalar e remover o MSI | conferido em cada lançamento, em um Windows do GitHub |
 | Teste em Windows 10 e 11 limpos | **falta** |
-| Avaliação com uma IA real | **falta**: pode ser com o Ollama, em uma máquina que rode 96 mil de contexto, ou com uma chave do OpenRouter |
+| Análise com uma IA real | o Strix abriu pelo aplicativo em 31/12/2026, com IA local, mas nenhum pedido terminou. **Falta** uma análise completa |
 | Certificado de assinatura | **falta**: precisa ser comprado em nome do responsável |
-| Licença do próprio Fresta Intelligence | **falta decidir** |
 
 ## Teste em um Windows limpo
 Use um computador x64 com Windows 10 22H2 ou Windows 11 23H2 ou mais novo, 8 GB de memória ou mais, 40 GB livres e sem WSL, Docker ou Ollama. Faça um ponto de restauração antes.
@@ -28,3 +28,8 @@ Use um computador x64 com Windows 10 22H2 ou Windows 11 23H2 ou mais novo, 8 GB 
 Se algo falhar, anote o número do passo e a mensagem, e tire uma foto da tela.
 
 Depois de desinstalar, ficam as preferências em `%APPDATA%\br.frestaintelligence.windows` e o cache em `%LOCALAPPDATA%\br.frestaintelligence.windows`.
+
+## Publicar uma versão
+1. Mude a versão em `Cargo.toml` e `package.json`.
+2. Crie e envie uma etiqueta, como `v0.1.0-beta.1`. O GitHub compila o MSI, instala, abre e remove o aplicativo, e cria um rascunho de pré-lançamento com o MSI e a soma SHA-256.
+3. Confira o rascunho e publique.

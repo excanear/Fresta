@@ -85,7 +85,7 @@ export function Analyze({ ready, settings, openDashboard }: { ready: boolean; se
               <div className="mt-3 max-w-xl">
                 <Button onClick={() => void pick()}>Escolher pasta</Button>
                 {path && <p className="mt-3 break-all">{path}</p>}
-                <p className="mt-2 text-mist">O Strix recebe a pasta original e pode alterar os arquivos. Use uma cópia.</p>
+                <p className="mt-2 text-mist">O Strix trabalha em uma cópia, de até 2 GB. Seus arquivos não são alterados. A cópia fica no Ubuntu depois da análise.</p>
               </div>
             ) : (
               <div className="mt-3 max-w-xl">

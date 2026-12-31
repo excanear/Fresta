@@ -41,8 +41,9 @@ pub enum Ai {
     },
 }
 
-/// Ubuntu, Docker and Strix's sandbox still have to grow after the start.
-const MEMORY_TO_START: u64 = 2 << 30;
+/// Ubuntu, Docker and Strix's sandbox still have to grow after the start. With
+/// 2 GB, a computer with 16 GB was left with 0.2 GB (measured on 2026-12-31).
+const MEMORY_TO_START: u64 = 4 << 30;
 /// Recent messages Strix keeps word for word when it summarizes older ones.
 const KEEP_TOKENS: u64 = 2_000;
 /// Hosted models take far more, but every request pays for all of it again.
@@ -50,7 +51,7 @@ const HOSTED_CONTEXT: u64 = 200_000;
 
 /// Runs in the new terminal, with the bridge's listener as its only argument.
 /// It reads the environment, connects to this computer's Ollama when asked,
-/// turns a folder's Windows path into a WSL one, and runs Strix. No value of
+/// copies a folder so the original stays untouched, and runs Strix. No value of
 /// the person's is ever written here, so quoting cannot turn into a command.
 ///
 /// Strix saves the environment it receives, key and address included, so it
@@ -89,7 +90,20 @@ if [ -n "$FRESTA_PORT" ]; then
   export LLM_API_BASE="http://127.0.0.1:$port"
 fi
 t="$FRESTA_TARGET"
-if [ "$FRESTA_KIND" = folder ]; then t="$(wslpath -u "$FRESTA_TARGET")"; fi
+if [ "$FRESTA_KIND" = folder ]; then
+  source="$(wslpath -u "$FRESTA_TARGET")"
+  size="$(du -sb "$source" 2>/dev/null | cut -f1)"
+  if [ "${size:-0}" -gt 2147483648 ]; then
+    echo "A pasta tem mais de 2 GB. Escolha so o codigo do projeto."
+    exit 1
+  fi
+  echo "Copiando a pasta. O Strix vai trabalhar na copia."
+  copy="$base/sources/$(date +%Y%m%d-%H%M%S)-$$"
+  mkdir -p "$copy"
+  cp -rP -- "$source" "$copy/"
+  chmod -R a+rX,u+w "$copy"
+  t="$copy/$(basename "$source")"
+fi
 set -- --target "$t" --scan-mode "$FRESTA_MODE"
 if [ -n "$FRESTA_INSTRUCTION" ]; then set -- "$@" --instruction "$FRESTA_INSTRUCTION"; fi
 if [ -n "$FRESTA_BUDGET" ]; then set -- "$@" --max-budget "$FRESTA_BUDGET"; fi

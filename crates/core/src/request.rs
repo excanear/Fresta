@@ -92,8 +92,8 @@ fn web_address(text: &str) -> Result<String> {
     Ok(url.to_string())
 }
 
-/// Strix receives the folder itself, writable, so these limits keep credentials
-/// and whole disks away from an agent that runs commands.
+/// Strix receives a copy, so these limits keep credentials and whole disks from
+/// being copied next to an agent that runs commands.
 fn folder(text: &str) -> Result<PathBuf> {
     let path = Path::new(text)
         .canonicalize()

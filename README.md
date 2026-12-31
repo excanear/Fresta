@@ -8,10 +8,10 @@ O Fresta não altera o Strix. É um projeto independente, sem vínculo com os cr
 
 ## Estado do projeto
 
-**Em desenvolvimento, ainda sem versão para download.** Faltam dois testes importantes:
+**Versão beta, para testes.** O Strix já abriu pelo aplicativo, mas ainda faltam dois testes importantes:
 
-- abrir uma análise real pelo aplicativo, do começo ao fim. Até agora, a abertura só foi testada com substitutos do Strix e do Ollama;
-- rodar o instalador em um Windows limpo.
+- concluir uma análise real, até o relatório;
+- rodar o assistente de instalação em um Windows limpo, com a ativação do WSL e do Docker.
 
 A lista completa está em [O que falta](#o-que-falta).
 
@@ -27,7 +27,7 @@ Dali em diante, a análise é conduzida pelo Strix, no terminal dele. Ela contin
 ## Requisitos
 
 - Windows 10 22H2 ou Windows 11 23H2 ou mais novo, x64, com virtualização ativada
-- 8 GB de memória ou mais, com IA externa
+- 8 GB de memória ou mais, com IA externa. Com IA neste computador, 16 GB já foi pouco para um modelo pequeno
 - cerca de 40 GB livres
 - uma chave do OpenRouter ou um Ollama com um modelo compatível
 
@@ -50,7 +50,7 @@ No Ollama, o modelo precisa usar ferramentas e aceitar pelo menos 96 mil tokens 
 4. Confirme que você tem autorização e clique em **Abrir no Strix**.
 5. Acompanhe pelo terminal. No fim, ele mostra a pasta dos resultados.
 
-**Ao analisar uma pasta, use uma cópia.** O Strix recebe a pasta original e pode alterar os arquivos.
+Ao analisar uma pasta, o Strix trabalha em uma cópia, de até 2 GB. Seus arquivos não são alterados.
 
 Um resultado sem falhas não prova que o alvo é seguro.
 
@@ -67,18 +67,15 @@ As garantias e os limites estão em [`docs/seguranca.md`](docs/seguranca.md).
 ## O que falta
 
 **Para confiar no aplicativo**
-- [ ] Análise real aberta pelo Fresta, com o OpenRouter
+- [ ] Análise real concluída pelo Fresta, com o OpenRouter
 - [ ] Análise real com um modelo local capaz
 - [ ] Instalação completa em Windows 10 e 11 limpos
-- [ ] Instalação e remoção do MSI
 
 **Para publicar**
-- [ ] Licença do Fresta Intelligence
 - [ ] Certificado de assinatura, para o Windows não mostrar "fornecedor desconhecido"
 - [ ] Revisão de segurança externa, recomendada antes de vender ou distribuir amplamente
 
 **Melhorias possíveis**
-- [ ] Analisar uma cópia da pasta, em vez da original
 - [ ] Baixar modelos do Ollama pelo aplicativo
 
 O roteiro de teste está em [`docs/lancamento.md`](docs/lancamento.md).
@@ -119,4 +116,4 @@ Todo comando novo precisa estar em `src-tauri/build.rs` e em `src-tauri/capabili
 
 ## Licença
 
-Ainda não definida. Os avisos das bibliotecas usadas estão em [`src-tauri/LICENCAS-DE-TERCEIROS.txt`](src-tauri/LICENCAS-DE-TERCEIROS.txt).
+Proprietária: você pode usar o aplicativo sem custo, mas não redistribuir, modificar nem vender. Veja [`LICENSE.txt`](LICENSE.txt). Os avisos das bibliotecas usadas estão em [`src-tauri/LICENCAS-DE-TERCEIROS.txt`](src-tauri/LICENCAS-DE-TERCEIROS.txt).

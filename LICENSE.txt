@@ -1,0 +1,19 @@
+FRESTA INTELLIGENCE - LICENÇA DE USO
+
+Copyright (c) 2026 excanear (https://github.com/excanear). Todos os direitos reservados.
+
+1. Permissão. Você pode instalar e usar o Fresta Intelligence, sem custo, nos seus computadores ou nos da sua organização.
+
+2. Limites. Sem autorização por escrito do titular, você não pode vender, alugar, redistribuir, modificar ou criar obras derivadas do Fresta Intelligence, nem remover seus avisos. A publicação do código-fonte serve para consulta e não concede outros direitos. Estes limites não afastam direitos que a lei garante a você, nem os que os termos do GitHub concedem aos usuários da plataforma.
+
+3. Uso autorizado. Use o aplicativo só em sistemas seus ou com autorização de quem responde por eles. Você é responsável pelos alvos que escolhe e pelos efeitos dos testes.
+
+4. Programas de terceiros. Strix, WSL, Ubuntu, Docker Desktop, Ollama, OpenRouter e as bibliotecas incluídas têm licenças e termos próprios. Os avisos das bibliotecas estão em LICENCAS-DE-TERCEIROS.txt. Esta licença não limita direitos concedidos por elas.
+
+5. Versão de testes. O aplicativo é fornecido no estado em que se encontra, sem garantia de funcionamento, de adequação a um fim específico ou de que encontrará todas as falhas de um alvo.
+
+6. Responsabilidade. Na medida permitida pela lei, o titular não responde por danos causados pelo uso do aplicativo, como perda de dados, interrupção de sistemas ou custos com serviços de IA.
+
+7. Fim da permissão. A permissão termina se você descumprir esta licença. Nesse caso, pare de usar e desinstale o aplicativo.
+
+8. Lei aplicável. Esta licença segue as leis do Brasil.

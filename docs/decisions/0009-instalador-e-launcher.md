@@ -24,9 +24,10 @@ O Fresta faz três coisas e para por aí:
 - O Fresta monta o comando `strix` com `--target` e `--scan-mode`, e passa a configuração da IA pelo ambiente (`STRIX_LLM`, `LLM_API_KEY` e afins), nunca na linha de comando.
 - A CLI do Strix não configura nada sozinha: sem modelo e chave, ela mostra um erro e fecha. Por isso o passo de configuração é obrigatório antes de abrir.
 - A chave do OpenRouter continua no Gerenciador de Credenciais do Windows, nunca em `settings.json`. O Fresta a lê na hora de abrir e a entrega ao processo.
-- Alvos do tipo pasta: o caminho do Windows é convertido para o caminho do WSL; o Strix monta a pasta no sandbox.
+- Alvos do tipo pasta: o caminho do Windows é convertido para o caminho do WSL, e o Strix monta a cópia no sandbox.
 - **IA local:** o Fresta abre o modelo antes, confere o contexto e a memória (decisão 4) e só então abre a janela. A ponte até o Ollama deste computador (decisão 3) roda dentro da janela, então a análise continua se o Fresta fechar.
 - O Strix usa uma pasta pessoal própria, `~/.local/share/fresta/home`, porque grava a chave e o endereço que recebe. A janela apaga esse arquivo a cada segundo e no fim. Os resultados ficam em `~/.local/share/fresta/runs`.
+- **Pastas:** a janela copia a pasta para o Ubuntu, até 2 GB, e o Strix trabalha na cópia.
 - **Regras mantidas fora da interface:** a autorização, os endereços e as pastas aceitos (`crates/core/src/request.rs`), e a ordem ao Strix para testar só o alvo.
 - A janela é o Terminal do Windows quando existe, com recuo para o console padrão.
 

@@ -30,7 +30,9 @@
     "active": true,
     "targets": ["msi"],
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"],
-    "resources": ["LICENCAS-DE-TERCEIROS.txt"],
+    "publisher": "excanear",
+    "copyright": "Copyright (c) 2026 excanear",
+    "resources": { "LICENCAS-DE-TERCEIROS.txt": "LICENCAS-DE-TERCEIROS.txt", "../LICENSE.txt": "LICENSE.txt" },
     "windows": {
       "webviewInstallMode": { "type": "embedBootstrapper" },
       "wix": { "language": "pt-BR" }

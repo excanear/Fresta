@@ -1,0 +1,62 @@
+name: Release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npm run tauri build
+      - name: Install, open and remove
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msi = @(Get-ChildItem target/release/bundle/msi/*.msi)
+          if ($msi.Count -ne 1) { throw "expected one MSI, found $($msi.Count)" }
+          function Invoke-Msi($action) {
+            $p = Start-Process msiexec.exe -ArgumentList $action, "`"$($msi[0].FullName)`"", '/qn', '/norestart' -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "msiexec $action ended with $($p.ExitCode)" }
+          }
+          $folder = "$env:ProgramFiles\Fresta Intelligence"
+          Invoke-Msi '/i'
+          Get-ChildItem $folder -Recurse | Select-Object FullName, Length | Format-Table -AutoSize
+          foreach ($name in 'fresta.exe', 'fresta-relay.exe', 'fresta-admin.exe', 'LICENSE.txt', 'LICENCAS-DE-TERCEIROS.txt') {
+            if (-not (Test-Path "$folder\$name")) { throw "$name was not installed" }
+          }
+          $app = Start-Process "$folder\fresta.exe" -PassThru
+          Start-Sleep 15
+          if ($app.HasExited) { throw "the application closed with $($app.ExitCode)" }
+          Stop-Process -Id $app.Id -Force
+          $app.WaitForExit()
+          Start-Sleep 3
+          Invoke-Msi '/x'
+          if (Test-Path "$folder\fresta.exe") { throw 'the application was not removed' }
+          New-Item release -ItemType Directory | Out-Null
+          Copy-Item $msi[0].FullName release/Fresta-Intelligence-x64.msi
+          $hash = (Get-FileHash release/Fresta-Intelligence-x64.msi -Algorithm SHA256).Hash.ToLower()
+          "$hash  Fresta-Intelligence-x64.msi" | Set-Content release/SHA256SUMS.txt
+          Get-Content release/SHA256SUMS.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: installer, path: release/, if-no-files-found: error }
+  draft:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: installer
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: installer, path: release }
+      - run: gh release create "$GITHUB_REF_NAME" release/* --draft --prerelease --verify-tag --title "Fresta Intelligence $GITHUB_REF_NAME" --notes-file docs/notas-da-versao.md
+        env:
+          GH_TOKEN: ${{ github.token }}
