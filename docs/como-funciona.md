@@ -32,7 +32,7 @@ flowchart LR
 
 ## Versões instaladas
 
-| Componente | Versão no Fresta 1.0.0 | Origem |
+| Componente | Versão no Fresta 1.0 | Origem |
 |---|---|---|
 | WSL | 3.0.5 | Microsoft, no GitHub |
 | Ubuntu | 24.04 | lista oficial da Microsoft |

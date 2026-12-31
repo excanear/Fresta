@@ -61,7 +61,7 @@ Escolha a pasta do projeto, e não a pasta do usuário ou a raiz do disco.
 Escolha só o código, sem dependências, vídeos ou bancos de dados.
 
 **A análise terminou sem relatório.**
-Ela provavelmente parou antes do fim, por limite de pedidos, limite de gasto ou falha da IA. O que foi registrado fica na [pasta dos resultados](uso.md#encontre-os-resultados). O Strix consegue retomar uma análise, mas o Fresta 1.0.0 ainda não oferece essa opção.
+Ela provavelmente parou antes do fim, por limite de pedidos, limite de gasto ou falha da IA. O que foi registrado fica na [pasta dos resultados](uso.md#encontre-os-resultados). O Strix consegue retomar uma análise, mas o Fresta ainda não oferece essa opção.
 
 **A janela fechou ou mostrou outro erro.**
 Copie a mensagem e abra uma issue.

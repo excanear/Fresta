@@ -81,7 +81,7 @@ Os detalhes, e o que o Fresta **não** protege, estão em [Segurança e privacid
 
 ## Estado do projeto
 
-| Conferido na versão 1.0.0 | Ainda não testado |
+| Conferido na versão 1.0 | Ainda não testado |
 |---|---|
 | Instalação de todos os componentes em um Windows Server 2025 descartável | Instalação em um Windows 10 ou 11 recém-instalado, com o reinício |
 | Abertura do Strix, com ambiente isolado e conexão com a IA (feita com uma IA simulada) | Uma análise completa até o relatório |
@@ -115,6 +115,6 @@ Correções, relatos de instalação e sugestões são bem-vindos. Leia [como co
 
 [Apache 2.0](LICENSE.txt). Você pode usar, modificar e distribuir, inclusive em produtos comerciais, mantendo os avisos de licença. A licença não cede o nome nem a marca Fresta. As bibliotecas usadas têm licenças próprias, listadas em [`LICENCAS-DE-TERCEIROS.txt`](src-tauri/LICENCAS-DE-TERCEIROS.txt).
 
-O instalador 1.0.0 foi gerado antes da abertura do código e ainda traz o texto da licença antiga. O código dele também está disponível aqui, sob a Apache 2.0.
+A partir da versão 1.0.1, o instalador já traz essa licença. O da 1.0.0 foi gerado antes e ainda mostra o texto antigo.
 
 O Fresta é um projeto independente, sem vínculo com os criadores do Strix, a Microsoft, a Canonical, a Docker, a Ollama ou o OpenRouter.

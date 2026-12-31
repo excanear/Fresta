@@ -1,8 +1,9 @@
 # Histórico de versões
 
-## Ainda não lançado
+## 1.0.1 (31/12/2026)
 
-- O código do Fresta passa a ser aberto, sob a licença Apache 2.0.
+- O código do Fresta passa a ser aberto, sob a licença Apache 2.0, e o instalador traz a licença nova.
+- O programa funciona como na 1.0.0.
 
 ## 1.0.0 (31/12/2026)
 

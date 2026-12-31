@@ -1,6 +1,6 @@
 # Documentação do Fresta Intelligence
 
-Vale para a versão 1.0.0.
+Vale para a versão 1.0.
 
 **Para começar**
 1. [Instalação](instalacao.md)
