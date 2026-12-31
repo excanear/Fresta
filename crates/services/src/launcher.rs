@@ -48,16 +48,17 @@ pub struct Target {
 const HOSTED_CONTEXT: u64 = 200_000;
 
 /// Runs in the new terminal. It reads the environment, turns a folder's
-/// Windows path into a WSL one, and replaces itself with Strix. No value of
-/// the person's is ever written here, so quoting cannot turn into a command.
+/// Windows path into a WSL one, and runs Strix. The window waits for Enter at
+/// the end, so an error stays readable. No value of the person's is ever
+/// written here, so quoting cannot turn into a command.
 const SCRIPT: &str = concat!(
-    "set -e; ",
+    "set -e; trap 'echo; echo \"O Strix terminou. Pressione Enter para fechar.\"; read -r REPLY' EXIT; ",
     "t=\"$FRESTA_TARGET\"; ",
     "if [ \"$FRESTA_KIND\" = folder ]; then t=\"$(wslpath -u \"$FRESTA_TARGET\")\"; fi; ",
     "set -- --target \"$t\" --scan-mode \"$FRESTA_MODE\"; ",
     "if [ -n \"$FRESTA_INSTRUCTION\" ]; then set -- \"$@\" --instruction \"$FRESTA_INSTRUCTION\"; fi; ",
     "if [ -n \"$FRESTA_BUDGET\" ]; then set -- \"$@\" --max-budget \"$FRESTA_BUDGET\"; fi; ",
-    "exec \"$FRESTA_STRIX\" \"$@\""
+    "\"$FRESTA_STRIX\" \"$@\""
 );
 
 /// The environment the terminal receives. Names only; values are below.
@@ -118,7 +119,16 @@ fn plan<'a>(
         .map(|(name, _)| *name)
         .collect::<Vec<_>>()
         .join(":");
-    let arguments = vec!["--distribution", distribution, "--", "bash", "-lc", SCRIPT];
+    // Not `--`: that goes through one more shell, which would expand the script
+    // and run any command hidden in the person's values.
+    let arguments = vec![
+        "--distribution",
+        distribution,
+        "--exec",
+        "bash",
+        "-lc",
+        SCRIPT,
+    ];
     vars.push(("WSLENV", shared));
     (arguments, vars)
 }
@@ -179,11 +189,11 @@ mod tests {
             &model("z-ai/glm-5.3", false),
             "sk-or-x",
         );
-        assert_eq!(arguments[..3], ["--distribution", "Ubuntu-24.04", "--"]);
+        assert_eq!(arguments[..3], ["--distribution", "Ubuntu-24.04", "--exec"]);
         // The target, the key and the instruction never appear as arguments.
         let joined = arguments.join(" ");
         assert!(!joined.contains("loja") && !joined.contains("sk-or-x"));
-        assert!(SCRIPT.ends_with("exec \"$FRESTA_STRIX\" \"$@\""));
+        assert!(SCRIPT.ends_with("; \"$FRESTA_STRIX\" \"$@\""));
     }
 
     #[test]
