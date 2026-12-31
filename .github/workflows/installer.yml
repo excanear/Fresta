@@ -25,14 +25,14 @@ jobs:
             if ($p.ExitCode -ne 0) { throw "msiexec $action ended with $($p.ExitCode)" }
           }
           $folder = "$env:ProgramFiles\Fresta Intelligence"
-          # Over the last beta, as someone who updates does.
-          Invoke-WebRequest 'https://github.com/excanear/Fresta/releases/download/v0.1.1-beta.2/Fresta-Intelligence-x64.msi' -OutFile "$env:RUNNER_TEMP\old.msi"
+          # Over the published version, as someone who updates does.
+          Invoke-WebRequest 'https://github.com/excanear/Fresta/releases/download/v1.0.0/Fresta-Intelligence-x64.msi' -OutFile "$env:RUNNER_TEMP\old.msi"
           Invoke-Msi '/i' "$env:RUNNER_TEMP\old.msi"
           Invoke-Msi '/i'
           $installed = @(Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -eq 'Fresta Intelligence')
           $installed | Select-Object DisplayName, DisplayVersion | Format-Table
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          if ($installed.Count -ne 1 -or $installed[0].DisplayVersion -ne $version) { throw 'the last beta was not replaced' }
+          if ($installed.Count -ne 1 -or $installed[0].DisplayVersion -ne $version) { throw 'the published version was not replaced' }
           Get-ChildItem $folder -Recurse | Select-Object FullName, Length | Format-Table -AutoSize
           foreach ($name in 'fresta.exe', 'fresta-relay.exe', 'fresta-admin.exe', 'LICENSE.txt', 'LICENCAS-DE-TERCEIROS.txt') {
             if (-not (Test-Path "$folder\$name")) { throw "$name was not installed" }
