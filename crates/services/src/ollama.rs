@@ -285,6 +285,17 @@ impl Ollama {
         .hint("Provavelmente falta memória. Feche outros programas, escolha um modelo menor ou use outra máquina."))
     }
 
+    /// Gives the memory back. Best effort: Ollama also does it on its own later.
+    pub async fn unload(&self, name: &str) {
+        let _ = self
+            .client
+            .post(self.endpoint.api("/api/generate"))
+            .timeout(Duration::from_secs(30))
+            .json(&json!({ "model": name, "stream": false, "keep_alive": 0 }))
+            .send()
+            .await;
+    }
+
     /// Downloads from the public library, reporting (done, total) bytes.
     /// Dropping the future cancels it; Ollama continues from there next time.
     pub async fn pull(&self, name: &str, mut report: impl FnMut(u64, u64)) -> Result<()> {

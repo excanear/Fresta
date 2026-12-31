@@ -16,6 +16,7 @@ use serde_json::{Value, json};
 use strix_desktop_core::error::{AppError, ErrorCode, Result};
 use strix_desktop_core::evaluation::{self, Facts, Mode, Request, State, TargetKind};
 use strix_desktop_core::model::Assessment;
+use strix_desktop_platform::computer::available_memory;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::Child;
 use tokio::sync::{oneshot, watch};
@@ -26,6 +27,10 @@ use crate::wsl;
 
 const SCRIPT: &str = include_str!("evaluations.py");
 const READ_LIMIT: Duration = Duration::from_secs(60);
+/// Ubuntu, Docker and Strix's sandbox still have to grow after the start.
+const MEMORY_TO_START: u64 = 2 << 30;
+const MEMORY_TO_CONTINUE: u64 = 600 << 20;
+const MEMORY_INTERVAL: Duration = Duration::from_secs(5);
 const AI_INTERVAL: Duration = Duration::from_secs(10);
 /// Recent messages Strix keeps word for word when it summarizes older ones.
 const KEEP_TOKENS: u64 = 2_000;
@@ -65,6 +70,8 @@ pub struct Progress {
     agents: Vec<Agent>,
     activity: Vec<Step>,
     technical: String,
+    /// Stopped by the application to keep the computer usable.
+    out_of_memory: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -287,6 +294,13 @@ impl Runner {
         let ready = async {
             let setup = prepare.await?;
             let context = setup.ollama.load(&setup.model).await?;
+            let local = setup.local_port.is_some();
+            // Measured with the model already open. Without room for Ubuntu and
+            // Docker, Windows stops answering instead of failing.
+            if local && let Some(free) = available_memory().filter(|free| *free < MEMORY_TO_START) {
+                setup.ollama.unload(&setup.model.model.name).await;
+                return Err(little_memory(free));
+            }
             self.update(Phase::Connecting, None);
             let (url, bridge) = match setup.local_port {
                 Some(port) => {
@@ -304,6 +318,8 @@ impl Runner {
             Ok(Session {
                 supervisor,
                 ollama: setup.ollama,
+                model: setup.model.model.name,
+                local,
                 _bridge: bridge,
             })
         };
@@ -320,11 +336,15 @@ impl Runner {
         let Session {
             mut supervisor,
             ollama,
+            model,
+            local,
             _bridge,
         } = session;
         let mut asked = false;
         let watch_ai = self.watch_ai(&ollama);
         tokio::pin!(watch_ai);
+        let exhausted = memory_exhausted(available_memory);
+        tokio::pin!(exhausted);
         loop {
             tokio::select! {
                 () = &mut watch_ai => {}
@@ -338,7 +358,14 @@ impl Runner {
                 },
                 () = stop_asked(&mut stopped), if !asked => {
                     asked = true;
-                    supervisor.ask_to_stop().await;
+                    supervisor.ask_to_stop("stop").await;
+                }
+                () = &mut exhausted, if local && !asked => {
+                    asked = true;
+                    self.update(Phase::Stopping, None);
+                    supervisor.ask_to_stop("memory").await;
+                    // Strix needs memory too, to save its progress.
+                    ollama.unload(&model).await;
                 }
             }
         }
@@ -350,7 +377,33 @@ impl Runner {
 struct Session {
     supervisor: Supervisor,
     ollama: Ollama,
+    model: String,
+    /// The model uses this computer's memory.
+    local: bool,
     _bridge: Option<Bridge>,
+}
+
+/// Ends when memory stays nearly gone. A short dip is normal.
+async fn memory_exhausted(free: impl Fn() -> Option<u64>) {
+    let mut short = 0;
+    while short < 3 {
+        tokio::time::sleep(MEMORY_INTERVAL).await;
+        short = match free() {
+            Some(bytes) if bytes < MEMORY_TO_CONTINUE => short + 1,
+            _ => 0,
+        };
+    }
+}
+
+fn little_memory(free: u64) -> AppError {
+    AppError::new(
+        ErrorCode::ModelLoadFailed,
+        format!(
+            "Com o modelo aberto sobra só {} GB de memória, e o computador travaria.",
+            format!("{:.1}", free as f64 / (1u64 << 30) as f64).replace('.', ",")
+        ),
+    )
+    .hint("Feche outros programas, escolha um modelo menor ou use o Ollama de outra máquina.")
 }
 
 async fn stop_asked(stopped: &mut watch::Receiver<bool>) {
@@ -389,8 +442,9 @@ impl Supervisor {
         })
     }
 
-    async fn ask_to_stop(&mut self) {
-        let _ = self.input.write_all(b"stop\n").await;
+    /// The reason is `stop` or `memory`.
+    async fn ask_to_stop(&mut self, reason: &str) {
+        let _ = self.input.write_all(format!("{reason}\n").as_bytes()).await;
         let _ = self.input.flush().await;
     }
 }
@@ -587,5 +641,23 @@ mod tests {
         let error = started.await.unwrap().unwrap_err();
         assert_eq!(error.code, ErrorCode::Cancelled);
         assert!(runner.current().is_none());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn only_a_lasting_lack_of_memory_stops_the_evaluation() {
+        use std::cell::Cell;
+        let run = |samples: &'static [u64]| async move {
+            let next = Cell::new(0);
+            memory_exhausted(|| {
+                let index = next.get();
+                next.set(index + 1);
+                Some(samples[index] << 20)
+            })
+            .await;
+            next.get()
+        };
+        assert_eq!(run(&[100, 100, 100]).await, 3);
+        assert_eq!(run(&[100, 100, 5000, 100, 100, 100]).await, 6);
+        assert!(little_memory(966_367_641).message.contains("0,9 GB"));
     }
 }

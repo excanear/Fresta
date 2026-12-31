@@ -88,6 +88,7 @@ export interface Evaluation {
   agents: { name: string; status: string }[];
   activity: Step[];
   technical: string;
+  outOfMemory: boolean;
 }
 
 export interface Live {

@@ -230,6 +230,9 @@ function Detail({ id, evaluations, back, openFinding, openReport }: { id: string
       {live && !live.aiResponding && live.phase === "running" && (
         <ErrorNote error={{ code: "unreachable", message: "A IA parou de responder.", hint: "O Strix tenta de novo por alguns minutos. Confira se o Ollama está ligado. Se a avaliação terminar por isso, você poderá retomar." }} />
       )}
+      {!live && item.outOfMemory && (
+        <ErrorNote error={{ code: "model_load_failed", message: "A avaliação parou porque a memória do computador acabou.", hint: `Feche outros programas ou escolha um modelo menor.${item.canResume ? " O progresso está salvo, e você pode retomar." : ""}` }} />
+      )}
       {!live && item.state === "failed" && <p className="max-w-[65ch]">O Strix terminou antes de concluir.{item.canResume ? " O progresso está salvo, e você pode retomar." : ""} Os detalhes técnicos abaixo mostram as últimas mensagens dele.</p>}
       {!live && item.state === "interrupted" && <p className="max-w-[65ch]">O aplicativo ou o computador foi desligado durante a avaliação.{item.canResume ? " O progresso está salvo, e você pode retomar." : ""}</p>}
       <section>

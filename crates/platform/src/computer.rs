@@ -24,6 +24,13 @@ pub struct Computer {
     pub disks: Vec<Disk>,
 }
 
+/// Memory programs can still use. Cheap, unlike `inspect_computer`.
+pub fn available_memory() -> Option<u64> {
+    let memory = RefreshKind::nothing().with_memory(MemoryRefreshKind::nothing().with_ram());
+    let system = System::new_with_specifics(memory).ok()?;
+    Some(system.available_memory()).filter(|bytes| *bytes > 0)
+}
+
 /// Blocking: call it off the interface thread.
 pub fn inspect_computer() -> Result<Computer, Error> {
     let system = System::new_with_specifics(

@@ -109,6 +109,7 @@ def describe(base, alive, detailed):
         "strixStatus": str(record.get("status") or ""),
         "ended": bool(result),
         "stopped": bool(result.get("stopped")),
+        "outOfMemory": bool(result.get("outOfMemory")),
         "endedAt": result.get("endedAt") or record.get("end_time"),
         "hasSnapshot": bool(agents.get("statuses")),
         "findings": [{"id": str(f.get("id", "")), "title": str(f.get("title", "")), "severity": str(f.get("severity", ""))}
@@ -258,12 +259,15 @@ def finish(process):
 def run():
     job = json.loads(sys.stdin.buffer.readline())
     identifier, base = job["id"], ALL / job["id"]
-    stop, abandoned = threading.Event(), threading.Event()
+    stop, abandoned, short = threading.Event(), threading.Event(), threading.Event()
 
     def listen():
         # Any further line asks to stop. End of input means the application is gone.
-        if not sys.stdin.buffer.readline():
+        line = sys.stdin.buffer.readline()
+        if not line:
             abandoned.set()
+        elif line.strip() == b"memory":
+            short.set()
         stop.set()
 
     threading.Thread(target=listen, daemon=True).start()
@@ -346,7 +350,7 @@ def run():
         # Without a result the evaluation shows as interrupted, which is what happened.
         if not abandoned.is_set():
             write(base / "result.json", {"exitCode": process.returncode if process else None,
-                                         "stopped": stop.is_set(), "endedAt": now(), "problem": problem})
+                                         "stopped": stop.is_set(), "outOfMemory": short.is_set(), "endedAt": now(), "problem": problem})
 
 
 def main():
