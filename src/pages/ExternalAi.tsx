@@ -7,8 +7,8 @@ import type { Environment } from "../lib/useEnvironment";
 const field = "mt-1.5 h-10 w-full rounded-md border border-line bg-perch px-3";
 
 /** Everything about OpenRouter: consent, key, model and spending limit. */
-export function ExternalAi({ environment, settings, evaluating }: { environment: Environment; settings: Settings; evaluating: boolean }) {
-  const { external, inference, verifyAiAgain } = environment;
+export function ExternalAi({ environment, settings }: { environment: Environment; settings: Settings }) {
+  const { external, setSettings, verifyAiAgain } = environment;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
   const attempt = async (work: () => Promise<unknown>) => {
@@ -23,7 +23,7 @@ export function ExternalAi({ environment, settings, evaluating }: { environment:
     }
   };
   const select = async (id: string, accepts = false) => {
-    inference.setSettings(await api.selectExternalModel(id, accepts));
+    setSettings(await api.selectExternalModel(id, accepts));
     void verifyAiAgain();
   };
   const saveKey = async (key: string) => {
@@ -39,7 +39,7 @@ export function ExternalAi({ environment, settings, evaluating }: { environment:
         {external.hasKey ? (
           <div className="mt-3">
             <p>Chave salva no Gerenciador de Credenciais do Windows.{external.hosted?.remainingUsd != null && ` Ela ainda pode gastar ${dollars(external.hosted.remainingUsd)}.`}</p>
-            <Button className="mt-4" disabled={busy || evaluating} onClick={() => void attempt(external.removeKey)}>Remover chave</Button>
+            <Button className="mt-4" disabled={busy} onClick={() => void attempt(external.removeKey)}>Remover chave</Button>
           </div>
         ) : external.hasKey === false ? <KeyForm busy={busy} save={(key) => attempt(() => saveKey(key))} /> : <p className="mt-3 text-mist">Procurando a chave…</p>}
         <div className="mt-5" aria-live="polite">
@@ -49,7 +49,7 @@ export function ExternalAi({ environment, settings, evaluating }: { environment:
         </div>
       </section>
       {external.hosted && <ModelChoice hosted={external.hosted} chosen={settings.externalModel} acceptsFree={settings.acceptsFree} busy={busy} select={(id, accepts) => void attempt(() => select(id, accepts))} />}
-      {!external.hosted?.models.find((model) => model.id === settings.externalModel)?.free && <Budget key={settings.budgetUsd} value={settings.budgetUsd} busy={busy} save={(value) => void attempt(async () => inference.setSettings(await api.setBudget(value)))} />}
+      {!external.hosted?.models.find((model) => model.id === settings.externalModel)?.free && <Budget key={settings.budgetUsd} value={settings.budgetUsd} busy={busy} save={(value) => void attempt(async () => setSettings(await api.setBudget(value)))} />}
     </>
   );
 }

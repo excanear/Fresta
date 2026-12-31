@@ -87,7 +87,7 @@ function DistributionChoice({ environment }: { environment: Environment }) {
   useEffect(() => {
     api.listDistributions().then(setAll, (reason) => setError(toAppError(reason)));
   }, []);
-  const saved = environment.inference.settings?.distribution ?? null;
+  const saved = environment.settings?.distribution ?? null;
   const current = saved ?? all.find((item) => item.isDefault)?.name ?? all[0]?.name ?? "";
   const missing = saved !== null && !all.some((item) => item.name === saved);
   if (error) return <ErrorNote error={error} />;

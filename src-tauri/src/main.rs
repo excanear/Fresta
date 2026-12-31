@@ -65,6 +65,7 @@ fn main() {
             commands::resume_evaluation,
             commands::stop_evaluation,
             commands::current_evaluation,
+            commands::closing_requested,
             commands::list_evaluations,
             commands::show_evaluation,
             commands::answer_close,

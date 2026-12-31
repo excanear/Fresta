@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CloseDialog } from "./components/CloseDialog";
+import { useClose } from "./lib/useClose";
 import { useEnvironment } from "./lib/useEnvironment";
-import { useDownload } from "./lib/useDownload";
-import { useEvaluations } from "./lib/useEvaluations";
 import { useSetup } from "./lib/useSetup";
 import { Analyze } from "./pages/Analyze";
 import { Dashboard } from "./pages/Dashboard";
@@ -15,9 +14,8 @@ import { type PageId, pages } from "./pages/registry";
 export function App() {
   const [page, setPage] = useState<PageId>("dashboard");
   const environment = useEnvironment();
-  const evaluations = useEvaluations();
-  const downloads = useDownload(environment.inference.check);
   const setup = useSetup(environment.verifyAll);
+  const wantsToClose = useClose();
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
   const ready = environment.chain.every((link) => link.state === "ready");
@@ -54,13 +52,13 @@ export function App() {
       </nav>
       <main ref={main} className="min-w-0 flex-1 overflow-y-auto">
         {page === "dashboard" && <Dashboard environment={environment} open={setPage} />}
-        {page === "analyze" && <Analyze ready={ready} settings={environment.inference.settings} openDashboard={() => setPage("dashboard")} />}
-        {page === "models" && <Models environment={environment} downloads={downloads} evaluating={evaluations.live !== null} />}
+        {page === "analyze" && <Analyze ready={ready} settings={environment.settings} openDashboard={() => setPage("dashboard")} />}
+        {page === "models" && <Models environment={environment} />}
         {page === "setup" && <SetupPage setup={setup} open={setPage} />}
         {page === "system" && <SystemPage environment={environment} setup={setup} open={setPage} />}
         {page === "settings" && <SettingsPage environment={environment} />}
       </main>
-      {evaluations.wantsToClose && <CloseDialog installing={setup.running} />}
+      {wantsToClose && <CloseDialog installing={setup.running} />}
     </div>
   );
 }

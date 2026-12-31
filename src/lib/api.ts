@@ -244,6 +244,7 @@ export const api = {
   currentEvaluation: () => invoke<{ live: Live | null; wantsToClose: boolean }>("current_evaluation"),
   listEvaluations: () => invoke<Evaluation[]>("list_evaluations"),
   showEvaluation: (id: string) => invoke<Evaluation>("show_evaluation", { id }),
+  closingRequested: () => invoke<boolean>("closing_requested"),
   answerClose: (close: boolean) => invoke<void>("answer_close", { close }),
   loadReport: (id: string) => invoke<Report>("load_report", { id }),
   exportReport: (id: string, format: ExportFormat) => invoke<string | null>("export_report", { id, format }),

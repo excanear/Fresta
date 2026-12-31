@@ -514,6 +514,12 @@ pub fn current_evaluation(state: State<'_, AppState>) -> Current {
     }
 }
 
+/// Whether the person tried to close the window during an installation.
+#[tauri::command]
+pub fn closing_requested(state: State<'_, AppState>) -> bool {
+    state.closing.load(Ordering::Relaxed)
+}
+
 #[tauri::command]
 pub async fn list_evaluations(state: State<'_, AppState>) -> Result<Vec<Evaluation>> {
     evaluations::list(&state.storage().await?).await
