@@ -107,7 +107,7 @@ function Steps({ overview, progress }: { overview: SetupOverview; progress: Setu
             <StateMark state={mark} />
             <div className="min-w-0">
               <h2 className="leading-6">{stepText[step].name}</h2>
-              <p className="mt-1 max-w-[65ch] text-mist">{done ? "Instalado." : state === "unchecked" ? "O Docker está parado. O assistente vai iniciá-lo para conferir." : `${stepText[step].detail} Download: ${gigabytes(downloadBytes)}.`}</p>
+              <p className="mt-1 max-w-[65ch] text-mist">{done ? "Instalado." : state === "unchecked" ? "O Docker está parado. O assistente vai iniciá-lo para conferir." : state === "needed" && downloadBytes === 0 ? "Já foi baixada. Falta o Ubuntu conseguir usar o Docker." : `${stepText[step].detail} Download: ${gigabytes(downloadBytes)}.`}</p>
               {problem && <p className="mt-1 max-w-[65ch]">{problem.message} {problem.hint}</p>}
             </div>
           </li>

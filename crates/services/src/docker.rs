@@ -16,6 +16,8 @@ use crate::wsl;
 const ENGINE_PIPE: &str = r"\\.\pipe\dockerDesktopLinuxEngine";
 const ASK_LIMIT: Duration = Duration::from_secs(5);
 const START_LIMIT: Duration = Duration::from_secs(240);
+/// Docker connects to the distribution some time after its engine answers.
+const ACCESS_LIMIT: Duration = Duration::from_secs(120);
 /// Unpacking a large layer is silent on slow disks.
 const PULL_SILENCE: Duration = Duration::from_secs(15 * 60);
 const MAX_REPLY_BYTES: u64 = 256 * 1024;
@@ -172,6 +174,18 @@ pub async fn check(distribution: Option<&str>) -> Check {
         distribution,
         answer.as_deref().unwrap_or("").trim(),
     )
+}
+
+/// Like `check`, but gives Docker time to connect to the distribution.
+pub async fn wait_for_access(distribution: Option<&str>) -> Check {
+    let deadline = Instant::now() + ACCESS_LIMIT;
+    loop {
+        let found = check(distribution).await;
+        if found.is_ready() || distribution.is_none() || Instant::now() >= deadline {
+            return found;
+        }
+        tokio::time::sleep(Duration::from_secs(2)).await;
+    }
 }
 
 fn access(version: &str, distribution: &str, answer: &str) -> Check {

@@ -78,6 +78,15 @@ impl StepView {
             ..Self::new(step, false)
         }
     }
+
+    /// Room still to be taken. Nothing when only the connection is missing.
+    fn disk_bytes(&self) -> u64 {
+        if self.state == StepState::Needed && self.download_bytes == 0 {
+            0
+        } else {
+            self.step.disk_bytes()
+        }
+    }
 }
 
 impl Step {
@@ -261,7 +270,16 @@ impl Place {
                     };
                 }
                 let (repository, tag) = (components::SANDBOX_REPOSITORY, components::SANDBOX_TAG);
-                StepView::new(step, docker::has_image(repository, tag).await)
+                if !docker::has_image(repository, tag).await {
+                    return StepView::new(step, false);
+                }
+                // The image is useless while Ubuntu cannot reach Docker.
+                let distribution = self.chosen().map(|found| found.name);
+                let reachable = docker::check(distribution.as_deref()).await.is_ready();
+                StepView {
+                    download_bytes: 0,
+                    ..StepView::new(step, reachable)
+                }
             }
         }
     }
@@ -422,12 +440,14 @@ impl Installer {
             None => place.steps(),
         };
         let mut needed = Vec::new();
+        let mut room = 0;
         for step in steps {
             let view = place.look(step).await;
             if let Some(problem) = view.problem {
                 return Err(problem);
             }
             if view.state != StepState::Done || again.is_some() {
+                room += view.disk_bytes();
                 needed.push(step);
             }
         }
@@ -437,7 +457,7 @@ impl Installer {
                 "Para instalar o Docker Desktop é preciso aceitar a licença dele.",
             ));
         }
-        require_space(&place.downloads, &needed)?;
+        require_space(&place.downloads, room)?;
         let client = fetch::client()?;
         for step in needed {
             self.enter(step, Activity::Checking);
@@ -583,7 +603,7 @@ impl Installer {
         }
         self.enter(Step::Sandbox, Activity::Checking);
         let distribution = place.chosen().map(|found| found.name);
-        let check = docker::check(distribution.as_deref()).await;
+        let check = docker::wait_for_access(distribution.as_deref()).await;
         if check.is_ready() {
             return Ok(());
         }
@@ -610,8 +630,7 @@ fn discard(path: &Path, checked: trust::Checked) {
     let _ = fs::remove_file(path);
 }
 
-fn require_space(folder: &Path, needed: &[Step]) -> Result<()> {
-    let bytes: u64 = needed.iter().map(|step| step.disk_bytes()).sum();
+fn require_space(folder: &Path, bytes: u64) -> Result<()> {
     let free = computer::inspect_computer().ok().and_then(|computer| {
         computer
             .disks
@@ -897,9 +916,21 @@ mod tests {
     #[test]
     fn little_space_stops_before_downloading() {
         let folder = std::env::temp_dir();
-        assert!(require_space(&folder, &[]).is_ok());
-        let error = require_space(&folder, &[Step::Sandbox; 100_000]).unwrap_err();
+        assert!(require_space(&folder, 0).is_ok());
+        let error = require_space(&folder, 100_000 * GIB).unwrap_err();
         assert_eq!(error.code, ErrorCode::Storage);
+    }
+
+    #[test]
+    fn a_missing_connection_takes_no_room() {
+        let connection = StepView {
+            download_bytes: 0,
+            ..StepView::new(Step::Sandbox, false)
+        };
+        assert_eq!(connection.disk_bytes(), 0);
+        assert!(StepView::new(Step::Sandbox, false).disk_bytes() > 0);
+        // Installing again looks ready, but still downloads.
+        assert!(StepView::new(Step::Strix, true).disk_bytes() > 0);
     }
 
     #[tokio::test]
