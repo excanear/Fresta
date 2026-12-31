@@ -1,5 +1,7 @@
 # 0006: resultados vêm do Strix, modelos vêm do Ollama
 
+**Substituída pela decisão 9** na parte de resultados: o relatório passa a ser mostrado pela CLI do Strix, não pelo aplicativo. A parte de modelos segue valendo para a configuração da IA.
+
 ## Resultados
 - As telas leem os arquivos do Strix na hora. Não existe cópia nem banco próprio, então nada fica desatualizado.
 - Os textos são escritos por uma IA e podem conter material do alvo. A interface os transforma em elementos simples, nunca em HTML, e não cria links.

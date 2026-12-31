@@ -1,6 +1,6 @@
 # 5. Um supervisor no Ubuntu é dono de cada avaliação
 
-Data: 2026-12-30.
+Data: 2026-12-30. **Substituída pela decisão 9:** o Fresta deixa de rodar avaliações; o Strix roda na própria CLI. O que segue é histórico.
 
 **Decisão:** um programa em Python (`crates/services/src/evaluations.py`) roda no Ubuntu, inicia o Strix, relata o progresso e garante o fim.
 

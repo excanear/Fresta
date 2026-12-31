@@ -1,5 +1,7 @@
 # 8. IA externa pelo OpenRouter, com a chave da pessoa
 
+**Reduzida pela decisão 9:** vale a escolha de provedor, a chave no cofre e a filtragem de modelos. O limite de gasto e o aceite por avaliação, que dependiam do supervisor, saem; o gasto passa a ser do Strix.
+
 Data: 2026-12-30. Muda a decisão 2, que proibia provedores externos.
 
 **Por quê:** a IA local exige uma máquina forte, com 96 mil tokens de contexto na memória. Quase ninguém tem, e nem o computador onde o aplicativo foi feito aguenta.
