@@ -974,6 +974,93 @@ mod tests {
         assert!(installed::distribution_id(NAME).is_none());
     }
 
+    /// The whole assistant, as the button runs it, on a computer that can be
+    /// thrown away. `STRIX_TEST_HELPER` is an installed `fresta-admin.exe`.
+    #[tokio::test]
+    #[ignore = "installs WSL, Ubuntu, Docker Desktop, Ollama and Strix on this computer"]
+    async fn whole_assistant_on_a_disposable_windows() {
+        assert_eq!(
+            std::env::var("STRIX_TEST_DISPOSABLE").as_deref(),
+            Ok("yes"),
+            "this test changes the whole computer"
+        );
+        let folder = PathBuf::from(std::env::var_os("STRIX_TEST_FOLDER").unwrap());
+        let place = Place {
+            helper: PathBuf::from(std::env::var_os("STRIX_TEST_HELPER").unwrap()),
+            local_ollama: true,
+            ..place(&folder)
+        };
+        let show = |overview: &Overview| {
+            for view in &overview.steps {
+                println!("  {:?}: {:?} {:?}", view.step, view.state, view.problem);
+            }
+        };
+        println!("before:");
+        show(&place.overview().await);
+        let started = std::time::Instant::now();
+        // Once until Windows wants a restart, and once after it.
+        for round in 1..=2 {
+            let installer = Installer::default();
+            installer.start(place.clone(), true, None).unwrap();
+            let mut last = None;
+            while installer.is_running() {
+                let now = installer.current().map(|now| (now.step, now.activity));
+                if now != last {
+                    println!("{:>5}s {now:?}", started.elapsed().as_secs());
+                    last = now;
+                }
+                tokio::time::sleep(Duration::from_millis(500)).await;
+            }
+            let end = installer.current().unwrap();
+            println!(
+                "{:>5}s round {round}: {:?} {:?}",
+                started.elapsed().as_secs(),
+                end.outcome,
+                end.error
+            );
+            println!("state:");
+            show(&place.overview().await);
+            match end.outcome {
+                Outcome::Restart if round == 1 => {
+                    // A hosted computer cannot restart, so this part is only assumed.
+                    println!("RESTART SKIPPED");
+                    place
+                        .change(|notes| notes.windows_changed_at = None)
+                        .unwrap();
+                }
+                outcome => {
+                    assert_eq!(outcome, Outcome::Finished);
+                    break;
+                }
+            }
+        }
+        let overview = place.overview().await;
+        assert!(
+            overview
+                .steps
+                .iter()
+                .all(|view| view.state == StepState::Done)
+        );
+        let docker = docker::check(Some(components::UBUNTU)).await;
+        println!("docker from Ubuntu: {docker:?}");
+        assert!(docker.is_ready());
+        let strix = wsl::inspect(components::UBUNTU)
+            .await
+            .unwrap()
+            .strix
+            .unwrap();
+        let version = wsl::run(
+            components::UBUNTU,
+            "/usr/bin/env",
+            &["STRIX_TELEMETRY=0", &strix.path, "--version"],
+            LINUX_LIMIT,
+        )
+        .await
+        .unwrap();
+        println!("strix: {}", version.stdout.trim());
+        assert!(version.stdout.contains("1.8.1"));
+    }
+
     /// Expects the Strix archive that the test above left in the folder.
     #[tokio::test]
     #[ignore = "uses the network"]

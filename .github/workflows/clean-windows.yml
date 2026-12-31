@@ -1,0 +1,62 @@
+# Runs the real assistant on a hosted Windows that is thrown away afterwards.
+name: Clean Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [teste-windows-limpo]
+permissions:
+  contents: read
+jobs:
+  assistant:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    env:
+      STRIX_TEST_FOLDER: C:\fresta-teste
+      STRIX_TEST_HELPER: C:\Program Files\Fresta Intelligence\fresta-admin.exe
+      STRIX_TEST_DISPOSABLE: "yes"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Compile the test
+        run: cargo test -p fresta-services --lib --locked --no-run
+      - name: Remove what the image already has
+        shell: pwsh
+        run: |
+          $os = Get-ComputerInfo -Property OsName, OsVersion, OsBuildNumber, CsProcessors, HyperVisorPresent
+          $os | Format-List
+          Get-WindowsOptionalFeature -Online | Where-Object FeatureName -in 'VirtualMachinePlatform', 'Microsoft-Windows-Subsystem-Linux', 'Microsoft-Hyper-V' | Select-Object FeatureName, State | Format-Table
+          foreach ($service in 'docker', 'com.docker.service') {
+            if (Get-Service $service -ErrorAction SilentlyContinue) { Stop-Service $service -Force; sc.exe delete $service }
+          }
+          Get-ChildItem 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall' | Get-ItemProperty | Where-Object DisplayName -match 'Subsystem for Linux' | ForEach-Object {
+            "removing $($_.DisplayName) $($_.DisplayVersion)"
+            $p = Start-Process msiexec.exe -ArgumentList '/x', $_.PSChildName, '/qn', '/norestart' -Wait -PassThru
+            "msiexec: $($p.ExitCode)"
+          }
+          Get-PSDrive C | Select-Object @{n='FreeGB';e={[int]($_.Free/1GB)}}
+          "wsl left: $(Test-Path "$env:ProgramFiles\WSL\wsl.exe")"
+          exit 0
+      - name: Install the published beta
+        shell: pwsh
+        run: |
+          $base = 'https://github.com/excanear/Fresta/releases/download/v0.1.0-beta.1'
+          Invoke-WebRequest "$base/Fresta-Intelligence-x64.msi" -OutFile fresta.msi
+          $expected = (Invoke-WebRequest "$base/SHA256SUMS.txt").Content
+          if ($expected -is [byte[]]) { $expected = [Text.Encoding]::UTF8.GetString($expected) }
+          if (-not $expected.StartsWith((Get-FileHash fresta.msi).Hash.ToLower())) { throw 'wrong checksum' }
+          $p = Start-Process msiexec.exe -ArgumentList '/i', "`"$PWD\fresta.msi`"", '/qn', '/norestart' -Wait -PassThru
+          if ($p.ExitCode -ne 0 -or -not (Test-Path $env:STRIX_TEST_HELPER)) { throw "msiexec: $($p.ExitCode)" }
+      - name: Run the assistant
+        run: cargo test -p fresta-services --lib --locked whole_assistant -- --ignored --nocapture
+      - name: Collect the evidence
+        if: always()
+        shell: pwsh
+        run: |
+          $env:WSL_UTF8 = '1'
+          wsl --version; wsl -l -v
+          Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall' | Get-ItemProperty | Where-Object DisplayName -match 'docker|ollama|subsystem|fresta' | Select-Object DisplayName, DisplayVersion, InstallLocation | Format-List
+          foreach ($log in "$env:LOCALAPPDATA\Docker\install-log.txt", "$env:ProgramData\DockerDesktop\install-log.txt", "$env:ProgramData\DockerDesktop\install-log-admin.txt") {
+            if (Test-Path $log) { "== $log"; Get-Content $log -Tail 60 }
+          }
+          Get-ChildItem "$env:LOCALAPPDATA\Docker\log" -Recurse -Filter '*.log' -ErrorAction SilentlyContinue | Where-Object Name -match 'backend|monitor' | Select-Object -First 2 | ForEach-Object { "== $($_.FullName)"; Get-Content $_.FullName -Tail 60 }
+          exit 0
