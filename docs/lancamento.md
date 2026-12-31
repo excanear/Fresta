@@ -4,14 +4,14 @@
 
 | Item | Situação |
 |---|---|
-| Revisão de segurança | feita, ver `seguranca.md` |
+| Revisão de segurança | feita, ver [`revisao-de-seguranca.md`](revisao-de-seguranca.md) |
 | Avisos de licença | feitos, vão dentro do MSI |
 | Instalar e remover o MSI | conferido em cada lançamento, em um Windows do GitHub |
 | Instalar todos os componentes | conferido pelo fluxo **Clean Windows** em um Windows Server 2025 do GitHub, sem o reinício e com o recurso do Windows já ativado |
 | Teste em Windows 10 e 11 limpos | **falta** |
 | Abrir o Strix pela ponte da beta 2 | conferido em 31/12/2026 com o Strix real e uma IA simulada: cópia, sandbox e chamadas à IA |
 | Análise com uma IA real | o Strix abriu pelo aplicativo em 31/12/2026, com IA local, mas nenhum pedido terminou. **Falta** uma análise completa |
-| Certificado de assinatura | **falta**: precisa ser comprado em nome do responsável |
+| Assinatura digital do instalador | **falta** |
 
 ## Teste em um Windows limpo
 Use um computador x64 com Windows 10 22H2 ou Windows 11 23H2 ou mais novo, 8 GB de memória ou mais, 40 GB livres e sem WSL, Docker ou Ollama. Faça um ponto de restauração antes.
@@ -32,9 +32,9 @@ Se algo falhar, anote o número do passo e a mensagem, e tire uma foto da tela.
 Depois de desinstalar, ficam as preferências em `%APPDATA%\br.frestaintelligence.windows` e o cache em `%LOCALAPPDATA%\br.frestaintelligence.windows`.
 
 ## Publicar uma versão
-O código fica neste repositório privado. O público, `excanear/Fresta`, tem só o instalador e a documentação de `publico/`.
 
-1. Mude a versão em `Cargo.toml` e `package.json`, e revise `publico/`.
-2. Rode o fluxo **Installer** no GitHub. Ele compila o MSI, instala, abre e remove o aplicativo em um Windows do GitHub.
-3. Baixe o resultado, confira a soma SHA-256 e publique os dois arquivos em um lançamento de `excanear/Fresta`, com `publico/notas-da-versao.md`.
-4. Atualize `publico/CHANGELOG.md` e os guias em `publico/docs`, inclusive as versões em `como-funciona.md`. Copie tudo de `publico/`, menos `notas-da-versao.md`, e o `LICENSE.txt` para `excanear/Fresta`. Use o e-mail anônimo do GitHub nos commits de lá.
+1. Mude a versão em `Cargo.toml` e `package.json`, atualize o `CHANGELOG.md` e as versões em `como-funciona.md`.
+2. Rode o fluxo **Installer** no GitHub. Ele compila o MSI, instala por cima da versão publicada, abre e remove o aplicativo.
+3. Rode o fluxo **Clean Windows**, que instala todos os componentes em um Windows descartável.
+4. Baixe o resultado do **Installer**, confira a soma SHA-256 e publique os dois arquivos em um lançamento.
+5. Baixe o MSI da página pública e confira a soma de novo.

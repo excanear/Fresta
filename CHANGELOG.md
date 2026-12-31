@@ -1,5 +1,9 @@
 # Histórico de versões
 
+## Ainda não lançado
+
+- O código do Fresta passa a ser aberto, sob a licença Apache 2.0.
+
 ## 1.0.0 (31/12/2026)
 
 Primeira versão estável.

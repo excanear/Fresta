@@ -1,32 +1,43 @@
-# Segurança
+# Segurança e privacidade
 
-Revisão de 30/12/2026, sobre todo o código. Foi feita por quem escreveu o aplicativo; antes de vender ou distribuir amplamente, vale uma revisão externa.
+[← Documentação](README.md)
 
-## O que o aplicativo garante
-- **Interface sem poder próprio.** Ela só chama os comandos listados em `src-tauri/capabilities/main.json`. Não acessa arquivos, rede nem terminal.
-- **Nada vira comando.** Textos chegam aos programas como argumentos separados, variáveis de ambiente ou entrada padrão, nunca dentro de um script.
-- **Só redes privadas para o Ollama.** Ele precisa estar neste computador ou em um endereço privado. Nomes são conferidos depois de resolvidos.
-- **Nenhuma porta aberta na rede.** A ponte entre o Ubuntu e o Ollama só escuta dentro do próprio computador.
-- **Downloads conferidos** por soma SHA-256 fixa e, no Docker e no Ollama, pela assinatura da empresa. O arquivo fica travado até ser executado.
-- **Um único programa administrador**, que só ativa o WSL e não confia em quem o abriu.
-- **Autorização explícita** antes de cada análise, conferida também fora da interface.
-- **Telemetria do Strix desligada.**
-- **IA externa só com aceite.** A chave do OpenRouter fica no Gerenciador de Credenciais do Windows, e o limite de gasto salvo é sugerido em cada análise paga. A pessoa pode mudá-lo ou apagá-lo. Veja as decisões 8 e 9.
+O Strix é uma ferramenta de ataque. Esta página diz o que o Fresta protege e o que fica por sua conta.
 
-## O que ele não garante
-- **Com IA externa, os dados saem do computador:** código, respostas do alvo, segredos encontrados e falhas. Nos modelos pagos, o aplicativo pede só provedores que não treinam com eles, mas não tem como conferir. Os gratuitos podem treinar, e por isso têm um aceite separado.
-- **A chave do OpenRouter** pode ser lida por outros programas da mesma conta do Windows. Durante a análise, ela fica na memória do Strix, e uma cópia passa até um segundo em disco. Limite o gasto da chave também no site do OpenRouter.
-- **O escopo é uma instrução à IA, não um bloqueio de rede.** O agente recebe a ordem de testar só o alvo, mas nada impede tecnicamente que acesse outros endereços, inclusive na rede local. Um site malicioso pode tentar enganá-lo. Prefira ambientes de teste.
-- **Outra máquina com Ollama por `http://`** recebe os dados sem criptografia. Quem estiver na mesma rede pode lê-los. Use uma VPN privada ou `https://`.
-- **A pasta avaliada é copiada inteira**, inclusive arquivos como `.env`, e a IA pode lê-los. O original não é alterado. A cópia fica no Ubuntu, em `~/.local/share/fresta/sources`, até a pessoa apagá-la. O aplicativo recusa pastas do sistema, amplas demais ou com credenciais.
-- **Os relatórios podem conter segredos** encontrados no alvo. Eles ficam no Ubuntu, sem criptografia própria.
-- **Quem controla a conta do Windows controla o aplicativo.** Outros programas da mesma pessoa podem ler os dados dele.
-- **Instalar fora de Arquivos de Programas** enfraquece a proteção do programa administrador, porque outras pessoas podem conseguir gravar na pasta.
+## Antes de tudo: autorização
 
-## Corrigido nesta revisão
-1. O programa administrador conferia o pacote na pasta da pessoa, onde um atalho poderia ser trocado entre a conferência e a instalação. Também achava o Windows por uma variável de ambiente.
-2. Um título de falha que começasse com `=` seria executado como fórmula ao abrir o CSV.
-3. Fechar a janela no meio de um instalador não pedia confirmação.
+Teste só sistemas seus ou com autorização de quem responde por eles. Testar sem autorização pode ser crime. Prefira um ambiente de teste, com dados falsos e cópia de segurança, porque o Strix pode alterar ou apagar dados do alvo.
 
-## Bibliotecas
-435 bibliotecas Rust foram consultadas na base OSV, sem vulnerabilidades conhecidas. Três estão sem manutenção (`zvariant`, `zvariant_derive` e `zbus_names`), mas só são usadas no Linux e não entram no aplicativo. `npm audit` não encontrou nada.
+## O que o Fresta protege
+
+- **Downloads.** O WSL, o Docker Desktop, o Ollama e o Strix são conferidos por uma soma SHA-256 fixa. O Ubuntu é conferido pela soma que a Microsoft publica. O Docker e o Ollama também têm a assinatura da empresa verificada.
+- **Permissão de administrador.** Só um programa pequeno a usa, e ele só ativa o WSL.
+- **Sua pasta.** O Strix recebe uma cópia, e a original não é alterada.
+- **Sua chave.** Ela fica no Gerenciador de Credenciais do Windows e não aparece em linhas de comando.
+- **Sua rede.** A ligação entre o Strix e o Ollama deste computador não abre portas para outras máquinas.
+- **Telemetria.** A do Strix fica desligada.
+- **Consentimento.** Cada análise exige confirmar a autorização, e a IA externa exige um aceite separado.
+
+## O que o Fresta não protege
+
+- **O escopo é uma instrução, não um bloqueio.** A IA recebe a ordem de testar só o alvo, mas nada a impede tecnicamente de acessar outros endereços, inclusive na sua rede. Um site malicioso pode tentar enganá-la.
+- **A IA externa vê o que o Strix lê:** código, respostas do site, segredos, dados pessoais e falhas. Tudo passa pelo OpenRouter e pela empresa que roda o modelo, que pode ficar em outro país.
+- **Modelos gratuitos podem treinar com os seus dados.**
+- **A chave passa pelo disco por instantes.** O Strix grava uma cópia dela no Ubuntu durante a análise. O Fresta apaga esse arquivo a cada segundo e no fim. Limite também o gasto da chave no site do OpenRouter.
+- **Cópias e relatórios ficam no Ubuntu sem criptografia própria**, até você apagá-los.
+- **Quem controla a sua conta do Windows** pode ler os dados do aplicativo e a chave.
+
+## Para onde os dados vão
+
+| Dado | Destino |
+|---|---|
+| Código e respostas do alvo, com OpenRouter | OpenRouter e a empresa que roda o modelo |
+| Código e respostas do alvo, com Ollama | só a máquina onde o Ollama roda |
+| Chave do OpenRouter | Gerenciador de Credenciais do Windows e, durante a análise, o Strix no Ubuntu |
+| Resultados e cópias | o Ubuntu, neste computador |
+
+## Revisão
+
+A revisão de segurança do Fresta foi feita por quem o desenvolve. Ainda não houve uma revisão externa. O código é aberto, e os [detalhes técnicos da revisão](revisao-de-seguranca.md) também. O instalador não tem assinatura digital, então [confira o arquivo](instalacao.md#2-confira-o-arquivo) antes de abrir.
+
+Encontrou uma falha? Use o [canal privado](../SECURITY.md).
