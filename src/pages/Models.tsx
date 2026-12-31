@@ -55,10 +55,10 @@ function ProviderChoice({ settings, busy, choose }: { settings: Settings; busy: 
         <fieldset disabled={busy}>
           <legend className="sr-only">Onde a IA roda</legend>
           <label className={choice}><input type="radio" name="provider" className="mt-1 size-4 accent-bone" checked={wanted === "ollama"} onChange={() => setWanted("ollama")} /><span>Nas minhas máquinas, com o Ollama<span className="block text-mist">Os dados não vão para um serviço externo. Exige um computador forte.</span></span></label>
-          <label className={choice}><input type="radio" name="provider" className="mt-1 size-4 accent-bone" checked={wanted === "openrouter"} onChange={() => setWanted("openrouter")} /><span>IA externa, pelo OpenRouter<span className="block text-mist">Funciona em computadores comuns. Exige uma chave sua, e o uso é pago.</span></span></label>
+          <label className={choice}><input type="radio" name="provider" className="mt-1 size-4 accent-bone" checked={wanted === "openrouter"} onChange={() => setWanted("openrouter")} /><span>IA externa, pelo OpenRouter<span className="block text-mist">Funciona em computadores comuns. Exige uma chave sua. Há modelos pagos e gratuitos.</span></span></label>
           {needsConsent && (
             <div className="mt-4 max-w-[70ch] border-l-4 border-amber bg-perch px-4 py-3">
-              <p>Com a IA externa, o que o Strix lê sai deste computador: código, respostas do site, senhas ou dados pessoais que ele encontrar e as falhas. Isso passa pelo OpenRouter e pela empresa que roda o modelo, que pode ficar em outro país. O aplicativo pede só empresas que não usam os dados para treino, mas não tem como conferir.</p>
+              <p>Com a IA externa, o que o Strix lê sai deste computador: código, respostas do site, senhas ou dados pessoais que ele encontrar e as falhas. Isso passa pelo OpenRouter e pela empresa que roda o modelo, que pode ficar em outro país. Nos modelos pagos, o aplicativo pede só empresas que não usam os dados para treino, mas não tem como conferir. Os gratuitos têm um aviso próprio.</p>
               <label className="mt-3 flex cursor-pointer items-start gap-3 font-medium"><input type="checkbox" className="mt-1 size-4 shrink-0 accent-bone" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} />Entendi e posso enviar os dados dos alvos que eu avaliar.</label>
             </div>
           )}

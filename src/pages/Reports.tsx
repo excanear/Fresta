@@ -3,7 +3,7 @@ import { ExportButtons } from "../components/ExportButtons";
 import { Prose } from "../components/Prose";
 import { Button, ErrorNote, Facts, Page, StateMark } from "../components/ui";
 import type { Report } from "../lib/api";
-import { modeText, outcomeText, resultText, showDate, stateText } from "../lib/evaluation";
+import { modeText, outcomeText, resultText, showDate, stateName, stateText } from "../lib/evaluation";
 import type { Evaluations } from "../lib/useEvaluations";
 import { useReport } from "../lib/useReport";
 import { type FindingRef, FindingList } from "./Findings";
@@ -35,7 +35,7 @@ function All({ evaluations: { history, error, reload }, open }: Props) {
                 <StateMark state={stateText[item.state].mark} />
                 <span className="min-w-0 flex-1">
                   <span className="block break-words font-semibold">{item.target}</span>
-                  <span className="mt-1 block text-mist">{stateText[item.state].name}, {showDate(item.createdAt)}.</span>
+                  <span className="mt-1 block text-mist">{stateName(item)}, {showDate(item.createdAt)}.</span>
                   <span className="mt-1 block">{resultText(item)}</span>
                 </span>
               </button>
@@ -76,7 +76,7 @@ function Body({ report: { evaluation, sections, findings, coverage }, openFindin
   return (
     <>
       <Facts items={[
-        ["Estado", stateText[evaluation.state].name],
+        ["Estado", stateName(evaluation)],
         ["Criada em", showDate(evaluation.createdAt)],
         ["Profundidade", modeText[evaluation.mode].name],
         ["Modelo de IA", evaluation.model],

@@ -27,6 +27,8 @@ pub struct Settings {
     pub budget_usd: u32,
     /// The person accepted that the data leaves this computer.
     pub accepts_external: bool,
+    /// The person accepted that free models may train on that data.
+    pub accepts_free: bool,
 }
 
 impl Default for Settings {
@@ -40,6 +42,7 @@ impl Default for Settings {
             external_model: None,
             budget_usd: DEFAULT_BUDGET_USD,
             accepts_external: false,
+            accepts_free: false,
         }
     }
 }
@@ -114,6 +117,7 @@ mod tests {
             external_model: Some("z-ai/glm-5.3".into()),
             budget_usd: 12,
             accepts_external: true,
+            accepts_free: true,
         };
         store.save(&settings).unwrap();
         store.save(&settings).unwrap();
@@ -129,7 +133,7 @@ mod tests {
         assert_eq!(settings.endpoint, Endpoint::parse("10.0.0.5").unwrap());
         assert!(settings.auto_start);
         assert_eq!(settings.provider, Provider::Ollama);
-        assert!(!settings.accepts_external);
+        assert!(!settings.accepts_external && !settings.accepts_free);
         assert_eq!(settings.budget_usd, DEFAULT_BUDGET_USD);
     }
 

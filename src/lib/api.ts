@@ -11,6 +11,7 @@ export interface Settings {
   externalModel: string | null;
   budgetUsd: number;
   acceptsExternal: boolean;
+  acceptsFree: boolean;
   isThisComputer: boolean;
   file: string;
 }
@@ -42,12 +43,15 @@ export interface HostedModel {
   inputPrice: number;
   outputPrice: number;
   recommended: boolean;
+  free: boolean;
   warning: string | null;
 }
 
 export interface Hosted {
   models: HostedModel[];
   remainingUsd: number | null;
+  /** Requests to free models left today, for the whole account. */
+  freeRequests: { limit: number; remaining: number } | null;
 }
 
 export interface Computer {
@@ -112,6 +116,7 @@ export interface Evaluation {
   technical: string;
   outOfMemory: boolean;
   outOfBudget: boolean;
+  outOfRequests: boolean;
   /** US dollars. Zero with local AI. */
   cost: number;
 }
@@ -251,6 +256,6 @@ export const api = {
   saveExternalKey: (key: string) => invoke<Hosted>("save_external_key", { key }),
   removeExternalKey: () => invoke<void>("remove_external_key"),
   chooseProvider: (provider: Provider, accepts: boolean) => invoke<Settings>("choose_provider", { provider, accepts }),
-  selectExternalModel: (id: string) => invoke<Settings>("select_external_model", { id }),
+  selectExternalModel: (id: string, accepts: boolean) => invoke<Settings>("select_external_model", { id, accepts }),
   setBudget: (dollars: number) => invoke<Settings>("set_budget", { dollars }),
 };

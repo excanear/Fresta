@@ -31,12 +31,13 @@ pub struct HostedModel {
     pub input_price: f64,
     pub output_price: f64,
     pub recommended: bool,
+    /// Costs nothing, but has a daily limit and the data may be used for training.
+    pub free: bool,
     pub warning: Option<&'static str>,
 }
 
 impl HostedModel {
-    /// `None` when it cannot run Strix. `:batch` answers hours later and
-    /// `:free` usually requires giving the data away.
+    /// `None` when it cannot run Strix. `:batch` answers hours later.
     pub fn new(
         id: &str,
         name: &str,
@@ -44,9 +45,18 @@ impl HostedModel {
         supports_tools: bool,
         (input_price, output_price): (f64, f64),
     ) -> Option<Self> {
-        let unfit = id.ends_with(":batch") || id.ends_with(":free");
-        let priced = input_price > 0.0 && output_price > 0.0;
-        if unfit || !priced || !supports_tools || context_tokens < MIN_CONTEXT_TOKENS {
+        let free = id.ends_with(":free");
+        // A model without a price that does not say it is free could charge anything.
+        let known_price = if free {
+            input_price == 0.0 && output_price == 0.0
+        } else {
+            input_price > 0.0 && output_price > 0.0
+        };
+        if id.ends_with(":batch")
+            || !known_price
+            || !supports_tools
+            || context_tokens < MIN_CONTEXT_TOKENS
+        {
             return None;
         }
         check_model_id(id).ok()?;
@@ -57,6 +67,7 @@ impl HostedModel {
             input_price,
             output_price,
             recommended: id == RECOMMENDED_MODEL,
+            free,
             warning: GUARDED.iter().any(|maker| id.starts_with(maker)).then_some(
                 "Costuma recusar testes de segurança sem um cadastro especial no fabricante.",
             ),
@@ -131,7 +142,10 @@ mod tests {
         );
         assert!(model("z-ai/glm-5.3", 32_768, true, 0.1).is_none());
         assert!(model("z-ai/glm-5.3", 1_048_576, false, 0.1).is_none());
+        let free = model("z-ai/glm-5.3:free", 1_048_576, true, 0.0).unwrap();
+        assert!(free.free && !free.recommended);
         assert!(model("z-ai/glm-5.3:free", 1_048_576, true, 0.1).is_none());
+        assert!(model("z-ai/glm-5.3", 1_048_576, true, 0.0).is_none());
         assert!(model("z-ai/glm-5.3:batch", 1_048_576, true, 0.1).is_none());
         // Without a price the spending limit would never be reached.
         assert!(model("openrouter/auto", 1_048_576, true, -1.0).is_none());

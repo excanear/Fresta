@@ -374,11 +374,15 @@ async fn prepare(
             return Err(needs_consent());
         }
         let client = external()?;
+        let model = client.require_ready(&model).await?;
+        if model.free && !settings.accepts_free {
+            return Err(needs_free_consent());
+        }
         return Ok(Setup {
             distribution,
             strix,
             ai: Ai::OpenRouter {
-                model: client.require_usable(&model).await?,
+                model,
                 key: client.key().into(),
                 budget_usd: check_budget(settings.budget_usd)?,
             },
@@ -718,6 +722,14 @@ fn needs_consent() -> AppError {
     .hint("Abra Modelos de IA e confirme.")
 }
 
+fn needs_free_consent() -> AppError {
+    AppError::new(
+        ErrorCode::NotAuthorized,
+        "Falta aceitar que o modelo gratuito pode usar os dados para treino.",
+    )
+    .hint("Escolha o modelo de novo em Modelos de IA e confirme.")
+}
+
 fn external() -> Result<OpenRouter> {
     let key = credential::read(EXTERNAL_KEY)
         .map_err(vault)?
@@ -776,12 +788,21 @@ pub async fn choose_provider(
         .await
 }
 
+/// `accepts` records that the person agreed that free models may train on the data.
 #[tauri::command]
-pub async fn select_external_model(id: String, state: State<'_, AppState>) -> Result<SettingsView> {
-    let model = external()?.require_usable(&id).await?.id;
+pub async fn select_external_model(
+    id: String,
+    accepts: bool,
+    state: State<'_, AppState>,
+) -> Result<SettingsView> {
+    let model = external()?.require_usable(&id).await?;
     state
         .change(|settings| {
-            settings.external_model = Some(model);
+            settings.accepts_free |= accepts && model.free;
+            if model.free && !settings.accepts_free {
+                return Err(needs_free_consent());
+            }
+            settings.external_model = Some(model.id);
             Ok(())
         })
         .await

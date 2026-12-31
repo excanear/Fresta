@@ -23,6 +23,16 @@ export const stateText: Record<Evaluation["state"], { name: string; mark: LinkSt
   failed: { name: "Não concluída", mark: "attention" },
 };
 
+/** Says who or what stopped it, because not every stop comes from the person. */
+export function stateName(item: Pick<Evaluation, "state" | "outOfBudget" | "outOfRequests" | "outOfMemory">): string {
+  if (item.state === "stopped") {
+    if (item.outOfBudget) return "Parada no limite de gasto";
+    if (item.outOfRequests) return "Parada no limite de pedidos";
+    if (item.outOfMemory) return "Parada por falta de memória";
+  }
+  return stateText[item.state].name;
+}
+
 const severities = ["critical", "high", "medium", "low", "info"];
 const severityNames: Record<string, string> = { critical: "Crítica", high: "Alta", medium: "Média", low: "Baixa", info: "Informativa", none: "Sem impacto" };
 

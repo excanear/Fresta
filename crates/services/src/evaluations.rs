@@ -77,6 +77,8 @@ pub struct Progress {
     out_of_memory: bool,
     /// Ended by itself at the spending limit.
     out_of_budget: bool,
+    #[serde(default)]
+    out_of_requests: bool,
     /// US dollars.
     cost: f64,
 }
@@ -329,9 +331,12 @@ impl Runner {
                 } => {
                     self.update(Phase::Connecting, None);
                     let name = format!("openrouter/{}", model.id);
-                    let environment = hosted_environment(&name, &key, model.context_tokens);
+                    let environment = hosted_environment(&model, &key);
                     let mut job = job(id, &work, &setup.strix, &name, environment);
-                    job["budget"] = budget_usd.into();
+                    // Nothing to limit in a free model, and Strix could estimate a price for it.
+                    if !model.free {
+                        job["budget"] = budget_usd.into();
+                    }
                     let supervisor = Supervisor::spawn(&setup.distribution, &job)
                         .await
                         .map_err(|_| failed())?;
@@ -563,18 +568,20 @@ fn environment(model: &str, url: &str, context: u64) -> BTreeMap<&'static str, S
 }
 
 /// The key reaches the supervisor by its input, never on a command line.
-fn hosted_environment(model: &str, key: &str, context: u64) -> BTreeMap<&'static str, String> {
+fn hosted_environment(model: &HostedModel, key: &str) -> BTreeMap<&'static str, String> {
     BTreeMap::from([
-        ("STRIX_LLM", model.into()),
+        ("STRIX_LLM", format!("openrouter/{}", model.id)),
         ("LLM_API_KEY", key.into()),
         // Only providers that promise not to keep the data for training.
+        // Free models rarely promise it, and the person accepted that apart.
         (
             "LLM_EXTRA_BODY",
-            json!({ "provider": { "data_collection": "deny" } }).to_string(),
+            json!({ "provider": { "data_collection": if model.free { "allow" } else { "deny" } } })
+                .to_string(),
         ),
         (
             "STRIX_CONTEXT_FALLBACK_TOKENS",
-            context.min(HOSTED_CONTEXT).to_string(),
+            model.context_tokens.min(HOSTED_CONTEXT).to_string(),
         ),
         // Keeps each agent on one provider, whose cache makes it cheaper.
         ("STRIX_OPENROUTER_STICKY_SESSIONS", "1".into()),
@@ -674,7 +681,11 @@ mod tests {
 
     #[test]
     fn external_ai_gets_the_key_and_refuses_training_on_the_data() {
-        let variables = hosted_environment("openrouter/z-ai/glm-5.3", "sk-or-x", 1_048_576);
+        let model = |id, price| HostedModel::new(id, "", 1_048_576, true, (price, price)).unwrap();
+        let free = hosted_environment(&model("z-ai/glm-5.3:free", 0.0), "sk-or-x");
+        assert!(free["LLM_EXTRA_BODY"].contains("allow"));
+        let variables = hosted_environment(&model("z-ai/glm-5.3", 1.0), "sk-or-x");
+        assert_eq!(variables["STRIX_LLM"], "openrouter/z-ai/glm-5.3");
         let body: Value = serde_json::from_str(&variables["LLM_EXTRA_BODY"]).unwrap();
         assert_eq!(body["provider"]["data_collection"], "deny");
         assert_eq!(variables["LLM_API_KEY"], "sk-or-x");

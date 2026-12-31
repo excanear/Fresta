@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { Button, ErrorNote, Facts, Page, StateMark } from "../components/ui";
 import { type AppError, type Evaluation, type Live, type Mode, type Settings, type TargetKind, api, toAppError } from "../lib/api";
-import { modeText, phaseText, resultText, showDate, showTime, stateText, toolText } from "../lib/evaluation";
+import { modeText, phaseText, resultText, showDate, showTime, stateName, stateText, toolText } from "../lib/evaluation";
 import { dollars } from "../lib/format";
 import type { Evaluations } from "../lib/useEvaluations";
 import { type FindingRef, FindingList } from "./Findings";
@@ -48,7 +48,7 @@ function History({ evaluations, setView }: Props) {
                   <StateMark state={stateText[item.state].mark} />
                   <span className="min-w-0 flex-1">
                     <span className="block break-words font-semibold">{item.target}</span>
-                    <span className="mt-1 block text-mist">{stateText[item.state].name}, {showDate(item.createdAt)}. Avaliação {modeText[item.mode].name.toLowerCase()}.</span>
+                    <span className="mt-1 block text-mist">{stateName(item)}, {showDate(item.createdAt)}. Avaliação {modeText[item.mode].name.toLowerCase()}.</span>
                     <span className="mt-1 block">{resultText(item)}</span>
                   </span>
                 </button>
@@ -152,7 +152,7 @@ function NewEvaluation({ evaluations, ready, settings, setView, openDashboard }:
           </div>
           <div className="max-w-[70ch] border-t border-line pt-6">
             <p>O Strix executa ataques reais contra o alvo e pode alterar dados. Ele recebe a ordem de testar só este alvo, mas o aplicativo não bloqueia o acesso dele à rede.</p>
-            {settings?.provider === "openrouter" && <p className="mt-3">A IA é externa: o que o Strix ler do alvo será enviado ao OpenRouter ({settings.externalModel}). Limite de gasto: {dollars(settings.budgetUsd)}.</p>}
+            {settings?.provider === "openrouter" && <p className="mt-3">A IA é externa: o que o Strix ler do alvo será enviado ao OpenRouter ({settings.externalModel}). {settings.externalModel?.endsWith(":free") ? "Como o modelo é gratuito, esses dados podem ser usados para treino. Avalie só código público ou de teste." : `Limite de gasto: ${dollars(settings.budgetUsd)}.`}</p>}
             <label className={`${choice} mt-3 font-medium`}>
               <input type="checkbox" required className="mt-1 size-4 shrink-0 accent-bone" disabled={!target} checked={authorized} onChange={(event) => setAuthorized(event.target.checked)} />
               <span className="min-w-0 break-words">Sou responsável por {target || "este alvo"} ou tenho autorização para testá-lo.</span>
@@ -217,7 +217,7 @@ function Detail({ id, evaluations, back, openFinding, openReport }: { id: string
     );
   }
   const settling = !live && !saved;
-  const status = live ? liveText(live, item) : settling ? (error ? "Não foi possível confirmar o resultado." : "Salvando o resultado…") : item.outOfBudget ? "Parada no limite de gasto" : item.outOfMemory && item.state === "stopped" ? "Parada por falta de memória" : stateText[item.state].name;
+  const status = live ? liveText(live, item) : settling ? (error ? "Não foi possível confirmar o resultado." : "Salvando o resultado…") : stateName(item);
   return (
     <Page title={item.target}>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
@@ -238,6 +238,9 @@ function Detail({ id, evaluations, back, openFinding, openReport }: { id: string
       )}
       {!live && item.state === "stopped" && item.outOfBudget && (
         <ErrorNote error={{ code: "budget", message: `A avaliação parou no limite de gasto, com ${dollars(item.cost)} usados.`, hint: item.canResume ? "O progresso está salvo. Retomar libera mais uma vez o valor do limite, que você pode mudar em Modelos de IA." : null }} />
+      )}
+      {!live && item.state === "stopped" && item.outOfRequests && (
+        <ErrorNote error={{ code: "requests", message: "O OpenRouter parou de aceitar pedidos.", hint: `${item.model.endsWith(":free") ? "Os pedidos gratuitos do dia podem ter acabado, e nesse caso voltam às 21h, no horário de Brasília. Também pode ser excesso de uso do modelo agora." : "O modelo pode estar com excesso de uso agora. Tente mais tarde."}${item.canResume ? " O progresso está salvo, e você pode retomar." : ""}` }} />
       )}
       {!live && item.state === "failed" && item.model.startsWith("openrouter/") && <p className="max-w-[65ch]">Confira também se ainda há créditos na sua conta do OpenRouter.</p>}
       {!live && item.state === "failed" && <p className="max-w-[65ch]">O Strix terminou antes de concluir.{item.canResume ? " O progresso está salvo, e você pode retomar." : ""} Os detalhes técnicos abaixo mostram as últimas mensagens dele.</p>}

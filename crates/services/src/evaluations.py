@@ -115,14 +115,18 @@ def describe(base, alive, detailed):
         findings = []
     # Strix ends by itself at the spending limit. The progress is saved, so it counts as a stop.
     spent_out = bool(result) and bool(agents.get("budget_stopped")) and record.get("status") != "completed"
+    # The same goes for the request limit, which free models reach every day.
+    completeness = read(run / "coverage.json").get("completeness") if run and result else None
+    refused = isinstance(completeness, dict) and completeness.get("exit_reason") == "rate_limited" and record.get("status") != "completed"
     names = {k: str(v) for k, v in (agents.get("names") or {}).items()}
     view = {
         "about": about,
         "supervised": alive == base.name,
         "strixStatus": str(record.get("status") or ""),
         "ended": bool(result),
-        "stopped": bool(result.get("stopped")) or spent_out,
+        "stopped": bool(result.get("stopped")) or spent_out or refused,
         "outOfBudget": spent_out and not result.get("stopped"),
+        "outOfRequests": refused and not result.get("stopped"),
         "outOfMemory": bool(result.get("outOfMemory")),
         "endedAt": result.get("endedAt") or record.get("end_time"),
         "hasSnapshot": bool(agents.get("statuses")),

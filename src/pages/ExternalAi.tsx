@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { Button, ErrorNote } from "../components/ui";
-import { type AppError, type HostedModel, type Settings, api, toAppError } from "../lib/api";
+import { type AppError, type Hosted, type HostedModel, type Settings, api, toAppError } from "../lib/api";
 import { contextSize, dollars } from "../lib/format";
 import type { Environment } from "../lib/useEnvironment";
 
@@ -22,8 +22,8 @@ export function ExternalAi({ environment, settings, evaluating }: { environment:
       setBusy(false);
     }
   };
-  const select = async (id: string) => {
-    inference.setSettings(await api.selectExternalModel(id));
+  const select = async (id: string, accepts = false) => {
+    inference.setSettings(await api.selectExternalModel(id, accepts));
     void verifyAiAgain();
   };
   const saveKey = async (key: string) => {
@@ -48,8 +48,8 @@ export function ExternalAi({ environment, settings, evaluating }: { environment:
           {external.checking && external.hasKey && <p className="text-mist">Consultando o OpenRouter…</p>}
         </div>
       </section>
-      {external.hosted && <ModelChoice models={external.hosted.models} chosen={settings.externalModel} busy={busy} select={(id) => void attempt(() => select(id))} />}
-      <Budget key={settings.budgetUsd} value={settings.budgetUsd} busy={busy} save={(value) => void attempt(async () => inference.setSettings(await api.setBudget(value)))} />
+      {external.hosted && <ModelChoice hosted={external.hosted} chosen={settings.externalModel} acceptsFree={settings.acceptsFree} busy={busy} select={(id, accepts) => void attempt(() => select(id, accepts))} />}
+      {!external.hosted?.models.find((model) => model.id === settings.externalModel)?.free && <Budget key={settings.budgetUsd} value={settings.budgetUsd} busy={busy} save={(value) => void attempt(async () => inference.setSettings(await api.setBudget(value)))} />}
     </>
   );
 }
@@ -65,19 +65,28 @@ function KeyForm({ busy, save }: { busy: boolean; save: (key: string) => Promise
     <form onSubmit={(event) => void send(event)} className="mt-3 max-w-md">
       <label htmlFor="external-key" className="block font-medium">Sua chave</label>
       <input id="external-key" type="password" required value={key} onChange={(event) => setKey(event.target.value)} spellCheck={false} autoComplete="off" aria-describedby="external-key-help" className={field} />
-      <p id="external-key-help" className="mt-2 text-mist">Crie uma em openrouter.ai, em Keys, e coloque créditos na conta. Lá também dá para limitar quanto a chave pode gastar. O uso é cobrado de você pelo OpenRouter.</p>
+      <p id="external-key-help" className="mt-2 text-mist">Crie uma em openrouter.ai, em Keys. Os modelos pagos exigem créditos na conta e são cobrados de você pelo OpenRouter. Lá também dá para limitar quanto a chave pode gastar. Os gratuitos não exigem créditos.</p>
       <Button type="submit" primary className="mt-4" disabled={busy || !key.trim()}>{busy ? "Verificando…" : "Verificar e salvar"}</Button>
     </form>
   );
 }
 
-const label = (model: HostedModel) => `${model.name || model.id} (${dollars(model.inputPrice)} / ${dollars(model.outputPrice)})`;
+const label = (model: HostedModel) => model.free ? model.name || model.id : `${model.name || model.id} (${dollars(model.inputPrice)} / ${dollars(model.outputPrice)})`;
 
-function ModelChoice({ models, chosen, busy, select }: { models: HostedModel[]; chosen: string | null; busy: boolean; select: (id: string) => void }) {
+function ModelChoice({ hosted: { models, freeRequests }, chosen, acceptsFree, busy, select }: { hosted: Hosted; chosen: string | null; acceptsFree: boolean; busy: boolean; select: (id: string, accepts: boolean) => void }) {
+  // A free model waits here until the person accepts what it does with the data.
+  const [waiting, setWaiting] = useState<string | null>(null);
+  const pending = acceptsFree ? null : waiting;
+  const pick = (id: string) => {
+    const asks = !acceptsFree && models.some((model) => model.id === id && model.free);
+    setWaiting(asks ? id : null);
+    if (!asks) select(id, false);
+  };
   const current = models.find((model) => model.id === chosen);
   const groups: [string, HostedModel[]][] = [
     ["Recomendado pelo Strix", models.filter((model) => model.recommended)],
-    ["Outros", models.filter((model) => !model.recommended && !model.warning)],
+    ["Gratuitos, com limite por dia", models.filter((model) => model.free && !model.warning)],
+    ["Outros", models.filter((model) => !model.recommended && !model.free && !model.warning)],
     ["Costumam recusar testes de segurança", models.filter((model) => !model.recommended && model.warning)],
   ];
   return (
@@ -85,8 +94,8 @@ function ModelChoice({ models, chosen, busy, select }: { models: HostedModel[]; 
       <h2>Modelo</h2>
       <div className="mt-3 max-w-xl">
         <label htmlFor="external-model" className="block font-medium">Modelo que o Strix vai usar</label>
-        <select id="external-model" value={current?.id ?? ""} disabled={busy} onChange={(event) => select(event.target.value)} aria-describedby="external-model-help" className={field}>
-          {!current && <option value="" disabled>Escolha um modelo</option>}
+        <select id="external-model" value={pending ?? current?.id ?? ""} disabled={busy} onChange={(event) => pick(event.target.value)} aria-describedby="external-model-help" className={field}>
+          {!current && !pending && <option value="" disabled>Escolha um modelo</option>}
           {groups.map(([name, items]) => items.length > 0 && (
             <optgroup key={name} label={name}>
               {items.map((model) => <option key={model.id} value={model.id}>{label(model)}</option>)}
@@ -95,8 +104,16 @@ function ModelChoice({ models, chosen, busy, select }: { models: HostedModel[]; 
         </select>
         <p id="external-model-help" className="mt-2 text-mist">Entre parênteses, o preço por milhão de tokens lidos e escritos. Só aparecem modelos que conseguem executar o Strix.</p>
         {chosen && !current && <p className="mt-2">O modelo {chosen} não está mais disponível.</p>}
-        {current && <p className="mt-2 text-mist">Contexto: {contextSize(current.contextTokens)}.</p>}
-        {current?.warning && <p className="mt-2">{current.warning}</p>}
+        {pending && (
+          <div className="mt-4 border-l-4 border-amber bg-perch px-4 py-3">
+            <p>Modelos gratuitos podem guardar e usar para treino o que o Strix enviar. Use só com código público ou de teste, nunca com senhas, dados de clientes ou código privado.</p>
+            <p className="mt-2">O OpenRouter limita os pedidos por dia, e uma avaliação usa muitos. Se eles acabarem, ela para e pode ser retomada depois.</p>
+            <Button primary className="mt-4" disabled={busy} onClick={() => select(pending, true)}>Entendi, usar o gratuito</Button>
+          </div>
+        )}
+        {!pending && current?.free && <p className="mt-2">Os dados enviados podem ser usados para treino.{freeRequests && ` Restam ${freeRequests.remaining} de ${freeRequests.limit} pedidos gratuitos hoje.`}</p>}
+        {!pending && current && <p className="mt-2 text-mist">Contexto: {contextSize(current.contextTokens)}.</p>}
+        {!pending && current?.warning && <p className="mt-2">{current.warning}</p>}
       </div>
     </section>
   );

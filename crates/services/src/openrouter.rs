@@ -34,6 +34,14 @@ pub struct Hosted {
     pub models: Vec<HostedModel>,
     /// What the key may still spend, when it has a limit of its own.
     pub remaining_usd: Option<f64>,
+    /// Requests to free models left today, for the whole account.
+    pub free_requests: Option<FreeRequests>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct FreeRequests {
+    pub limit: u64,
+    pub remaining: u64,
 }
 
 #[derive(Deserialize)]
@@ -44,6 +52,7 @@ struct Data<T> {
 #[derive(Deserialize)]
 struct Key {
     limit_remaining: Option<f64>,
+    free_model_daily_requests: Option<FreeRequests>,
 }
 
 #[derive(Deserialize)]
@@ -119,23 +128,28 @@ impl OpenRouter {
         Ok(Hosted {
             models,
             remaining_usd: key.data.limit_remaining,
+            free_requests: key.data.free_model_daily_requests,
         })
     }
 
     pub async fn require_usable(&self, id: &str) -> Result<HostedModel> {
         check_model_id(id)?;
-        self.inventory()
-            .await?
-            .models
-            .into_iter()
-            .find(|model| model.id == id)
-            .ok_or_else(|| {
-                AppError::new(
-                    ErrorCode::ModelNotFound,
-                    "O OpenRouter não oferece mais este modelo para o Strix.",
-                )
-                .hint("Escolha outro em Modelos de IA.")
-            })
+        find(self.inventory().await?.models, id)
+    }
+
+    /// Like `require_usable`, and also refuses a free model with no requests left today.
+    pub async fn require_ready(&self, id: &str) -> Result<HostedModel> {
+        check_model_id(id)?;
+        let hosted = self.inventory().await?;
+        let model = find(hosted.models, id)?;
+        if model.free && hosted.free_requests.is_some_and(|left| left.remaining == 0) {
+            return Err(AppError::new(
+                ErrorCode::NotReady,
+                "Os pedidos gratuitos de hoje acabaram.",
+            )
+            .hint("O OpenRouter libera mais às 21h, no horário de Brasília."));
+        }
+        Ok(model)
     }
 
     async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
@@ -164,6 +178,19 @@ impl OpenRouter {
         }
         serde_json::from_slice(&body).map_err(|_| unexpected())
     }
+}
+
+fn find(models: Vec<HostedModel>, id: &str) -> Result<HostedModel> {
+    models
+        .into_iter()
+        .find(|model| model.id == id)
+        .ok_or_else(|| {
+            AppError::new(
+                ErrorCode::ModelNotFound,
+                "O OpenRouter não oferece mais este modelo para o Strix.",
+            )
+            .hint("Escolha outro em Modelos de IA.")
+        })
 }
 
 /// Whether Strix, inside the distribution, can get to OpenRouter.
@@ -204,13 +231,16 @@ mod tests {
                 "supported_parameters": if tools { vec!["tools"] } else { vec![] }})
         };
         let reply = match path {
-            "/key" => json!({"data": {"label": "x", "limit_remaining": 7.5}}),
+            "/key" => json!({"data": {"label": "x", "limit_remaining": 7.5,
+                "free_model_daily_requests": {"limit": 50, "remaining": 0, "used": 50}}}),
             _ => json!({"data": [
                 model("anthropic/claude", 1_000_000, true),
                 model("a/pequeno", 8_192, true),
                 model("a/sem-ferramentas", 1_000_000, false),
                 model("deepseek/grande", 1_000_000, true),
                 model("z-ai/glm-5.3", 1_048_576, true),
+                {"id": "z-ai/glm-5.3:free", "context_length": 1_048_576,
+                    "pricing": {"prompt": "0", "completion": "0"}, "supported_parameters": ["tools"]},
                 {"id": "a/incompleto", "context_length": null}
             ]}),
         };
@@ -225,9 +255,26 @@ mod tests {
     async fn lists_usable_models_with_the_recommended_first() {
         let found = client(hosted).await.inventory().await.unwrap();
         let ids: Vec<_> = found.models.iter().map(|model| model.id.as_str()).collect();
-        assert_eq!(ids, ["z-ai/glm-5.3", "deepseek/grande", "anthropic/claude"]);
+        assert_eq!(
+            ids,
+            [
+                "z-ai/glm-5.3",
+                "deepseek/grande",
+                "z-ai/glm-5.3:free",
+                "anthropic/claude"
+            ]
+        );
         assert_eq!(found.remaining_usd, Some(7.5));
         assert!((found.models[0].output_price - 1.5).abs() < 1e-9);
+    }
+
+    #[tokio::test]
+    async fn does_not_start_without_free_requests() {
+        let client = client(hosted).await;
+        let empty = client.require_ready("z-ai/glm-5.3:free").await;
+        assert_eq!(empty.unwrap_err().code, ErrorCode::NotReady);
+        assert!(client.require_ready("z-ai/glm-5.3").await.is_ok());
+        assert!(client.require_usable("z-ai/glm-5.3:free").await.is_ok());
     }
 
     #[tokio::test]

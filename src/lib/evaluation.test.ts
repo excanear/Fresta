@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { bySeverity, resultText, showDate, toolText } from "./evaluation";
+import { bySeverity, resultText, showDate, stateName, toolText } from "./evaluation";
 
 const finding = (severity: string) => ({ id: severity, title: severity, severity });
 
@@ -17,4 +17,11 @@ it("puts the most severe first and never hides an unknown severity", () => {
 it("copes with tools and dates it does not know", () => {
   expect(toolText("ferramenta_nova")).toContain("ferramenta_nova");
   expect(showDate("ontem")).toBe("");
+});
+
+it("does not blame the person for a stop at a limit", () => {
+  const stopped = { state: "stopped", outOfBudget: false, outOfRequests: false, outOfMemory: false } as const;
+  expect(stateName(stopped)).toBe("Parada por você");
+  expect(stateName({ ...stopped, outOfRequests: true })).toBe("Parada no limite de pedidos");
+  expect(stateName({ ...stopped, state: "completed", outOfMemory: true })).toBe("Concluída");
 });

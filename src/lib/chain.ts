@@ -74,7 +74,9 @@ export function externalLink(settings: Settings, { hasKey, hosted, error, checki
   if (!hasKey) return link("attention", "Falta a chave do OpenRouter.");
   if (!hosted) return link("checking", "Verificando o OpenRouter…");
   if (!settings.externalModel) return link("attention", "Escolha o modelo que o Strix vai usar.");
-  if (!hosted.models.some((model) => model.id === settings.externalModel)) return link("attention", `O modelo ${settings.externalModel} não está mais disponível.`);
+  const model = hosted.models.find(({ id }) => id === settings.externalModel);
+  if (model?.free && hosted.freeRequests?.remaining === 0) return link("attention", "Os pedidos gratuitos de hoje acabaram. O OpenRouter libera mais às 21h, no horário de Brasília.");
+  if (!model) return link("attention", `O modelo ${settings.externalModel} não está mais disponível.`);
   const reach = partLink(name, path);
   if (reach.state !== "ready") return reach;
   return link("ready", `${settings.externalModel}, pelo OpenRouter.`);
