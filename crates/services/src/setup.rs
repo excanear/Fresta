@@ -591,6 +591,10 @@ impl Installer {
 
     async fn sandbox(&self, place: &Place) -> Result<()> {
         self.enter(Step::Sandbox, Activity::Starting);
+        let distribution = place.chosen().map(|found| found.name);
+        if let Some(name) = &distribution {
+            docker::connect_before_start(name).await?;
+        }
         docker::start().await?;
         if !docker::has_image(components::SANDBOX_REPOSITORY, components::SANDBOX_TAG).await {
             self.enter(Step::Sandbox, Activity::Downloading);
@@ -602,7 +606,6 @@ impl Installer {
             .await?;
         }
         self.enter(Step::Sandbox, Activity::Checking);
-        let distribution = place.chosen().map(|found| found.name);
         let check = docker::wait_for_access(distribution.as_deref()).await;
         if check.is_ready() {
             return Ok(());

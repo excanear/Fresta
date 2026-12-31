@@ -1,8 +1,9 @@
 //! Docker Desktop: the engine itself, and whether the distribution can use it.
 
 use std::collections::HashMap;
-use std::io;
+use std::path::Path;
 use std::time::{Duration, Instant};
+use std::{fs, io};
 
 use fresta_core::check::{Action, Check};
 use fresta_core::error::{AppError, ErrorCode, Result};
@@ -176,6 +177,68 @@ pub async fn check(distribution: Option<&str>) -> Check {
     )
 }
 
+/// Lets the distribution use Docker, which is off in a new installation.
+/// Docker reads this file only when it starts, so a running one is left alone:
+/// restarting it would stop the person's containers.
+pub async fn connect_before_start(distribution: &str) -> Result<()> {
+    if engine_version().await.is_some() {
+        return Ok(());
+    }
+    let failed = || {
+        AppError::new(
+            ErrorCode::Storage,
+            format!("Não foi possível ligar o Docker ao {distribution}."),
+        )
+        .hint(format!(
+            "No Docker Desktop, abra Settings, Resources, WSL integration e ative {distribution}."
+        ))
+    };
+    let data = std::env::var_os("APPDATA").ok_or_else(failed)?;
+    let file = Path::new(&data).join(r"Docker\settings-store.json");
+    connect(&file, distribution).map_err(|_| failed())
+}
+
+fn connect(file: &Path, distribution: &str) -> io::Result<()> {
+    let current = match fs::read(file) {
+        Ok(bytes) => Some(bytes),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+    let Some(changed) = with_integration(current.as_deref(), distribution)? else {
+        return Ok(());
+    };
+    if let Some(folder) = file.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    // Renaming is atomic, so Docker never finds half a file.
+    let new = file.with_extension("json.fresta");
+    fs::write(&new, changed)?;
+    fs::rename(&new, file).inspect_err(|_| {
+        let _ = fs::remove_file(&new);
+    })
+}
+
+/// The new contents, or `None` when nothing has to change. Everything else in
+/// the file is kept, and a file in an unknown format is refused.
+fn with_integration(current: Option<&[u8]>, distribution: &str) -> io::Result<Option<Vec<u8>>> {
+    const KEY: &str = "IntegratedWslDistros";
+    let unknown = || io::Error::from(io::ErrorKind::InvalidData);
+    let mut settings: serde_json::Map<String, serde_json::Value> = match current {
+        Some(bytes) => serde_json::from_slice(bytes)?,
+        None => serde_json::Map::new(),
+    };
+    let entry = settings.entry(KEY).or_insert(serde_json::Value::Null);
+    if entry.is_null() {
+        *entry = serde_json::Value::Array(Vec::new());
+    }
+    let list = entry.as_array_mut().ok_or_else(unknown)?;
+    if list.iter().any(|name| name == distribution) {
+        return Ok(None);
+    }
+    list.push(distribution.into());
+    Ok(Some(serde_json::to_vec_pretty(&settings)?))
+}
+
 /// Like `check`, but gives Docker time to connect to the distribution.
 pub async fn wait_for_access(distribution: Option<&str>) -> Check {
     let deadline = Instant::now() + ACCESS_LIMIT;
@@ -251,6 +314,41 @@ mod tests {
         ] {
             assert_eq!(parse_version(reply), None);
         }
+    }
+
+    #[test]
+    fn connecting_keeps_every_other_setting() {
+        let change = |text: &str| with_integration(Some(text.as_bytes()), "Ubuntu-24.04");
+        let read = |bytes: Vec<u8>| serde_json::from_slice::<serde_json::Value>(&bytes).unwrap();
+        let new = change(r#"{"AutoStart":false,"IntegratedWslDistros":["Debian"]}"#);
+        assert_eq!(
+            read(new.unwrap().unwrap()),
+            serde_json::json!({"AutoStart": false, "IntegratedWslDistros": ["Debian", "Ubuntu-24.04"]})
+        );
+        for text in [r#"{"IntegratedWslDistros":null}"#, "{}"] {
+            assert_eq!(
+                read(change(text).unwrap().unwrap()),
+                serde_json::json!({"IntegratedWslDistros": ["Ubuntu-24.04"]})
+            );
+        }
+        assert!(with_integration(None, "Ubuntu").unwrap().is_some());
+        let ready = change(r#"{"IntegratedWslDistros":["Ubuntu-24.04"]}"#);
+        assert!(ready.unwrap().is_none());
+        for text in ["{estragado", "[]", r#"{"IntegratedWslDistros":"x"}"#] {
+            assert!(change(text).is_err());
+        }
+    }
+
+    #[test]
+    fn a_connection_is_written_over_the_old_file() {
+        let folder = std::env::temp_dir().join(format!("fresta-docker-{}", std::process::id()));
+        let file = folder.join("settings-store.json");
+        connect(&file, "Debian").unwrap();
+        connect(&file, "Ubuntu").unwrap();
+        let text = fs::read_to_string(&file).unwrap();
+        assert!(text.contains("Debian") && text.contains("Ubuntu"));
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+        fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
